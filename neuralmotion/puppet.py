@@ -1,0 +1,337 @@
+"""A body on strings: rules say where hips, feet and hands go, how the trunk bends and where the eyes look, and here the whole pose
+is worked out from that, for all pictures at once.
+
+Feet on the floor cannot slide, because their places are given and the legs are bent to fit. The hips move by themselves so that the
+weight stays above the feet. Lengths are metres of this character; places in the room are counted from the spot between its feet at
+the start, looking along +z. Turns are three angles in radians: forwards, to the left, and leaning to the right."""
+
+import numpy as np
+from nce import Motion
+from scipy.ndimage import maximum_filter1d
+
+from . import limbs
+from .body import ARM, LEG, SIDES, WAY, Body
+from .turns import UP, arc, back, between, frame, heading, quats, ramp, soft, turned, unit, vectors, yaw
+
+X, Y, Z = np.eye(3)
+FINGERS = ("thumb", "index", "middle", "ring", "little")
+ROLES = [
+    *("hips", "spine", "chest", "neck", "head"),
+    *(f"{r}_{s}" for s in SIDES for r in ("collar", *ARM, *LEG, "toes")),
+    *(f"{f}_{k}_{s}" for s in SIDES for f in FINGERS for k in (1, 2)),
+]
+# how much of the weight of a body each part has, and between which joints it lies (usual figures of biomechanics)
+WEIGHT = [("hips", "spine", 0.142), ("spine", "chest", 0.139), ("chest", "neck", 0.216), ("neck", "head", 0.03), ("head", "head", 0.051)]
+WEIGHT += [(f"{a}_{s}", f"{b}_{s}", w) for s in SIDES for a, b, w in (("upper_arm", "forearm", 0.028), ("forearm", "hand", 0.022))]
+WEIGHT += [(f"{a}_{s}", f"{b}_{s}", w) for s in SIDES for a, b, w in (("thigh", "shin", 0.1), ("shin", "foot", 0.047), ("foot", "foot", 0.014))]
+RELAXED = 0.22  # how far the fingers of a resting hand are closed, 1 is a fist
+
+
+def middle_of_weight(body, P):
+    total = sum(w for *_, w in WEIGHT)
+    return sum(w * (P[:, body.roles[a]] + P[:, body.roles[b]]) / 2 for a, b, w in WEIGHT) / total
+
+
+class Arm:
+    """v: the wrist from the shoulder in arm lengths: outwards, up, ahead, as the chest sees it"""
+
+    def __init__(self, n):
+        self.v = np.tile([0.13, -0.955, 0.06], (n, 1))
+        self.swivel, self.twist, self.flex, self.wide = (np.zeros(n) for _ in range(4))  # elbow outwards; palm to the front; hand to the palm, to the thumb
+        self.grip = np.full(n, RELAXED)
+        self.goal, self.on = np.zeros((n, 3)), np.zeros(n)  # a place in the room for the palm, and how much it counts
+        self.way, self.up, self.held = np.tile(Z, (n, 1)), np.tile(UP, (n, 1)), np.zeros(n)  # where the fingers and the back of the hand point
+        self.lap = np.zeros(n)  # rests on the thigh
+
+
+class Leg:
+    def __init__(self, n):
+        self.at = np.zeros((n, 3))  # how far the ball of the foot is from where it stands at the start
+        self.yaw, self.pitch = np.zeros(n), np.zeros(n)  # toes outwards; heel up (or, below zero, toes up)
+        self.v, self.free = np.tile([0.0, -0.99, 0.0], (n, 1)), np.zeros(n)  # the ankle as the hips see it, in leg lengths, for legs in the air
+        self.point = np.full(n, 0.35)  # how far a free foot is stretched
+        self.knee = np.tile([0.10, 0.0, 1.0], (n, 1))  # which way the knee points: outwards, up, ahead
+        self.load = np.full(n, 0.5)  # how much of the weight this foot carries
+
+
+class Puppet:
+    def __init__(self, character, seconds, fps=30, loop=False, name=""):
+        self.body = b = character if isinstance(character, Body) else Body(character)
+        self.fps, self.loop, self.name = fps, loop, name
+        self.n = n = int(round(seconds * fps)) + (0 if loop else 1)
+        self.t, self.seconds = np.arange(n) / fps, seconds
+        self.size = b.tall / 0.88  # 1 for an average adult
+        self.hips = np.zeros((n, 3))
+        self.face = np.zeros(n)  # which way it looks, may go round as often as it likes
+        self.pelvis, self.trunk, self.head = (np.zeros((n, 3)) for _ in range(3))
+        self.eyes, self.looks = np.tile([0, 1.5, 3.0], (n, 1)), np.zeros(n)  # a place in the room to look at, and how much
+        self.arms, self.legs = {s: Arm(n) for s in SIDES}, {s: Leg(n) for s in SIDES}
+        self.balance = np.ones(n)
+        self.rests = []  # (which part of the skin, how high what it lies on is, how much)
+        self.still = 0.006 * self.size  # knees are never quite straight
+        self.parts, self.about = {}, {}
+        for s in SIDES:
+            self.legs[s].yaw[:] = 0.10
+
+    # ---- how things change over time ----
+    def key(self, *keys):
+        """(second, value), ...: stays at each value until it is time to go on; three numbers mean (from, to, value)"""
+        keys = [(k[0], k[0], k[1]) if len(k) == 2 else k for k in keys]
+        out = np.tile(np.asarray(keys[0][2], float), (self.n, 1)) if np.ndim(keys[0][2]) else np.full(self.n, float(keys[0][2]))
+        for (_, a, u), (b, _, v) in zip(keys, keys[1:]):
+            f = ramp((self.t - a) / max(b - a, 1e-6))
+            out = out + (np.asarray(v, float) - np.asarray(u, float)) * (f[:, None] if np.ndim(v) else f)
+        return out
+
+    def wave(self, times=1, shift=0.0, span=None):
+        """goes up and down so many times, and fits together at the ends. span: seconds of the loop part"""
+        a, b = span or self.parts.get("loop") or (0.0, self.seconds)
+        return np.sin(2 * np.pi * (times * (self.t - a) / (b - a) + shift))
+
+    def alive(self, much=1.0, breaths=2):
+        """breathing and the small sway of somebody who stands or sits still"""
+        w = self.wave
+        breath = w(breaths)
+        self.trunk[:, 0] -= much * 0.012 * breath
+        for s in SIDES:
+            self.arms[s].v[:, 1] += much * 0.004 * breath
+        self.hips[:, 0] += much * 0.006 * self.size * (w(1, 0.1) + 0.5 * w(2, 0.35))
+        self.hips[:, 2] += much * 0.004 * self.size * (w(1, 0.4) + 0.6 * w(3, 0.2))
+        self.trunk[:, 2] -= much * 0.010 * w(1, 0.1)
+        self.head += much * 0.018 * np.stack((w(2, 0.3), w(1, 0.55) + 0.5 * w(3, 0.8), 0.5 * w(1, 0.2)), 1)
+
+    def both(self, part, value):
+        """the same for left and right: both('arms.v', ...)"""
+        kind, what = part.split(".")
+        for s in SIDES:
+            getattr(self, kind)[s].__dict__[what] = np.broadcast_to(value, getattr(self.legs[s] if kind == "legs" else self.arms[s], what).shape).copy()
+
+    # ---- the pose ----
+    def solve(self, rounds=5):
+        b, n = self.body, self.n
+        self.shift = np.zeros((n, 3))
+        for k in range(rounds):
+            R, hips = self.pose()
+            P = b.places(R, hips)
+            if k == rounds - 1:
+                break
+            feet = {s: b.foot(s, R, P) for s in SIDES}
+            under = {s: 0.45 * feet[s][0] + 0.55 * feet[s][1] for s in SIDES}
+            a, c = (self.legs[s].load for s in SIDES)
+            spot = (under["l"] * a[:, None] + under["r"] * c[:, None]) / (a + c)[:, None]
+            off = (spot - middle_of_weight(b, P)) * [1, 0, 1]
+            self.shift += soft(off, 2.0, self.loop) * self.balance[:, None]
+            for part, high, much in self.rests:
+                self.shift[:, 1] += (high - b.lowest(self.skin_of(part), R, P)) * much
+        return R, hips
+
+    def skin_of(self, part):
+        b = self.body
+        if part not in b.parts:
+            y = b.c.points[:, 1]
+            if part == "seat":
+                i = b.on("hips", "spine", "thigh_l", "thigh_r")
+                i = i[y[i] > 0.62 * b.at("thigh_l")[1]]
+            elif part == "back":
+                i = b.on("hips", "spine", "chest")
+            else:
+                i = b.on(part)
+            b.part(part, i, 300)
+        return part
+
+    def pose(self):
+        b, n, c = self.body, self.n, self.body.roles
+        R = np.tile(np.eye(3), (n, len(b.parent), 1, 1))
+        F = yaw(self.face)
+        self.F = F
+        A = F @ turned(self.pelvis)
+        spine, C = A @ turned(self.trunk * 0.45), A @ turned(self.trunk)
+        for role, M in (("hips", A), ("spine", spine), ("chest", C)):
+            b.turn(R, c[role], M @ back(R[:, c[role]]))
+        hips = self.hips + self.shift + [0, b.tall - self.still, 0]
+        home = b.at("hips") * [1, 0, 1]
+        hips = hips + np.einsum("nab,b->na", F, home)
+        hips = hips - UP * self.dip(R, hips)[:, None]
+        P = b.places(R, hips)
+        for s in SIDES:
+            self.leg(s, R, P, A)
+        P = b.places(R, hips)
+        goals = {f"hand_{s}": (self.arms[s].goal, self.arms[s].on) for s in SIDES if self.arms[s].on.any()}
+        if goals:  # what is too far away for the arms
+            legs = [j for s in SIDES for j in b.below[c[f"thigh_{s}"]]]
+            keep = R[:, legs].copy()
+            R = limbs.lean_over(b, R, hips, P, goals, 1.2)
+            R[:, legs] = keep
+            P = b.places(R, hips)
+            C = R[:, c["chest"]]
+        self.look(R, P, C)
+        for s in SIDES:
+            self.arm(s, R, P, C)
+        return R, hips
+
+    def look(self, R, P, C):
+        b, c = self.body, self.body.roles
+        own = self.head.copy()
+        if self.looks.any():
+            d = np.einsum("nba,nb->na", C, self.eyes - P[:, c["head"]] - UP * 0.05)
+            to = np.stack((-np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2])), np.arctan2(d[:, 0], d[:, 2]), 0 * d[:, 0]), 1)
+            to = np.clip(to, [-0.6, -1.0, 0], [0.75, 1.0, 0])
+            own = own + soft(to, 3, self.loop) * self.looks[:, None]
+        for role, share in (("neck", 0.4), ("head", 1.0)):
+            pitch, turn = turned(own * [1, 0, 1] * share), yaw(own[:, 1] * share)
+            b.turn(R, c[role], C @ turn @ pitch @ back(R[:, c[role]]))
+
+    # ---- legs ----
+    def ankle(self, s):
+        """where the ankle is when the foot stands as it should"""
+        b, g, foot = self.body, self.legs[s], self.body.feet[s]
+        home = (b.at(f"foot_{s}") + foot["ball"]) * [1, 0, 1]
+        M = self.F @ yaw(g.yaw * WAY[s]) if not hasattr(g, "room") else yaw(g.room + g.yaw * WAY[s])
+        T = M @ turned(g.pitch[:, None] * X)
+        ball, heel = foot["ball"], foot["heel"]
+        pivot = np.where((g.pitch > 0)[:, None], ball, heel)  # rolls over the ball, or stands on the heel
+        low = home + g.at + np.einsum("nab,nb->na", M, pivot - ball)
+        return low - np.einsum("nab,nb->na", T, pivot), T, M
+
+    def legs_long(self, s):
+        return self.body.leg(s)
+
+    def dip(self, R, hips):
+        """how much lower the hips have to be so that both feet reach their places"""
+        b, need = self.body, np.zeros(self.n)
+        for s in SIDES:
+            H = hips + np.einsum("nab,b->na", R[:, b.roles["hips"]], b.at(f"thigh_{s}") - b.at("hips"))
+            A, _, _ = self.ankle(s)
+            d = (H - A) * [1, 0, 1]
+            most = 0.9975 * b.leg(s)
+            high = H[:, 1] - A[:, 1] - np.sqrt(np.maximum(most**2 - (d * d).sum(1), 0.04 * most**2))
+            need = np.maximum(need, high * (1 - self.legs[s].free))
+        if not need.any():
+            return need
+        w = 2.0  # a little before it is needed, so that it comes gently
+        return soft(maximum_filter1d(need, int(6 * w) | 1, mode="wrap" if self.loop else "nearest"), w, self.loop)
+
+    def leg(self, s, R, P, A):
+        b, g, c = self.body, self.legs[s], self.body.roles
+        a, k, e = (c[f"{r}_{s}"] for r in LEG)
+        L, side = b.leg(s), np.array([WAY[s], 1, 1])
+        stands, T, M = self.ankle(s)
+        w = g.free[:, None]
+        goal = stands * (1 - w) + (P[:, a] + np.einsum("nab,nb->na", A, g.v * side) * L) * w
+        pole = np.einsum("nab,nb->na", A, unit(g.knee * side))
+        K, E = limbs.bend(P[:, a], P[:, k], P[:, e], goal, 0.9985, pole)
+        rest = frame(-Y, Z).T
+        d = unit(E - P[:, a])
+        pole = unit(pole - d * (pole * d).sum(-1, keepdims=True))
+        for j, way in ((a, K - P[:, a]), (k, E - K)):
+            b.turn(R, j, frame(way, pole) @ rest @ back(R[:, j]))
+        loose = R[:, k] @ turned(g.point[:, None] * X)
+        b.turn(R, e, between(T, loose, g.free) @ back(R[:, e]))
+        if f"toes_{s}" in c:  # they stay on the floor when the heel comes up
+            air = np.maximum(ramp(g.at[:, 1] / (0.05 * self.size)), g.free)
+            flat = M @ turned((np.minimum(g.pitch, 0) + np.maximum(g.pitch, 0) * 0.15)[:, None] * X)
+            b.turn(R, c[f"toes_{s}"], between(flat, R[:, e], air) @ back(R[:, c[f"toes_{s}"]]))
+
+    # ---- arms ----
+    def thigh_top(self, s, R, P):
+        """a place on the thigh for a resting hand, and which way the thigh and its upper side point"""
+        b, c = self.body, self.body.roles
+        a, k = c[f"thigh_{s}"], c[f"shin_{s}"]
+        if not hasattr(b, "thick"):
+            i = b.on("thigh_l")
+            x = b.c.points[i] - b.at("thigh_l")
+            t = -x[:, 1] / b.long("thigh_l", "shin_l")
+            b.thick = float(np.percentile(x[(t > 0.5) & (t < 0.8), 2], 97)) if ((t > 0.5) & (t < 0.8)).any() else 0.06
+        d = P[:, k] - P[:, a]
+        top = R[:, a] @ Z
+        return P[:, a] + d * 0.70 + top * (b.thick + 0.022), unit(d), top
+
+    def arm(self, s, R, P, C):
+        b, g, c, way = self.body, self.arms[s], self.body.roles, WAY[s]
+        n, L, side = self.n, b.arm(s), np.array([way, 1, 1])
+        j = [c[f"{r}_{s}"] for r in ARM]
+        goal, on = g.goal, g.on
+        up, along, held = g.up, g.way, g.held
+        if g.lap.any():
+            at, d, top = self.thigh_top(s, R, P)
+            f = (g.lap / np.maximum(np.maximum(on, g.lap), 1e-9))[:, None]
+            goal, on = goal * (1 - f) + at * f, np.maximum(on, g.lap)
+            up, held = up * (1 - f) + top * f, np.maximum(held, g.lap)
+            along = along * (1 - f) + unit(d - 0.25 * way * np.einsum("nab,b->na", C, X)) * f
+        free = np.einsum("nab,nb->na", C, g.v * side) * L
+        palm = np.einsum("nab,b->na", C, b.palm(s))
+        H = None
+        for _ in range(3 if on.any() else 1):
+            S = P[:, j[0]]
+            W = S + free
+            if on.any():
+                W = W + (goal - palm - W) * on[:, None]
+            u = unit(np.einsum("nba,nb->na", C, W - S))  # where the hand is, as the chest sees it
+            if f"collar_{s}" in c:  # the shoulder goes up and ahead with the arm
+                k = c[f"collar_{s}"]
+                lift = 0.10 * u[:, 1] + 0.40 * np.clip(u[:, 1], 0, 1) ** 1.5
+                ahead = 0.22 * np.clip(u[:, 2], 0, 1) * np.clip(np.linalg.norm(W - S, axis=1) / L - 0.6, 0, 0.5) * 2
+                b.turn(R, k, C @ yaw(-way * ahead) @ turned((way * lift)[:, None] * Z) @ back(R[:, k]))
+                P[:] = self.again(R, P)
+                S = P[:, j[0]]
+                W = S + free if not on.any() else W
+            u = unit(np.einsum("nba,nb->na", C, W - S))
+            pole = np.einsum("nab,nb->na", arc(np.broadcast_to(-Y, u.shape), u), np.broadcast_to(-Z, u.shape))
+            pole = np.einsum("nab,nb->na", turned(u * (way * g.swivel)[:, None]), pole)
+            pole = np.einsum("nab,nb->na", C, pole)
+            E, Q = limbs.bend(S, P[:, j[1]], P[:, j[2]], W, 0.997, pole)
+            d = unit(Q - S)
+            pole = unit(pole - d * (pole * d).sum(-1, keepdims=True))
+            rest = frame(way * X, -Z).T
+            upper, fore = frame(E - S, pole) @ rest, frame(Q - E, pole) @ rest
+            line = way * X  # the arm in the common pose
+            own = turned((-way * g.twist)[:, None] * line) @ turned((-way * g.wide)[:, None] * Y) @ turned((-way * g.flex)[:, None] * Z)
+            H = fore @ own
+            if held.any():  # the hand is held in a certain way
+                fingers = np.einsum("nab,nb->na", self.F, along)
+                top = np.einsum("nab,nb->na", self.F, up) if not g.lap.any() else up
+                fingers = along if g.lap.any() else fingers
+                x = unit(fingers)
+                y = unit(top - x * (top * x).sum(-1, keepdims=True))
+                H = between(H, np.stack((way * x, y, np.cross(way * x, y)), -1), held)
+            v = vectors(back(fore) @ H)
+            fore = fore @ turned((v @ line)[:, None] * line * 0.55)  # the forearm turns with the hand
+            palm = np.einsum("nab,b->na", H, b.palm(s))
+        for k, M in zip(j, (upper, fore, H)):
+            b.turn(R, k, M @ back(R[:, k]))
+        P[:] = self.again(R, P)
+        self.fingers(s, R, H, g.grip)
+
+    def again(self, R, P):
+        return self.body.places(R, P[:, self.body.roles["hips"]])
+
+    def fingers(self, s, R, H, grip):
+        b, c, way = self.body, self.body.roles, WAY[s]
+        for i, f in enumerate(FINGERS):
+            own = H
+            for k in (1, 2, 3):
+                if f"{f}_{k}_{s}" not in c:
+                    break
+                if f == "thumb":
+                    v = np.array([0.25, -way * 0.35, -way * 0.20]) * (1.0 if k == 1 else 0.6)
+                else:
+                    v = np.array([0, 0, -way * (1.30, 1.55, 1.0)[k - 1] * (0.86 + 0.05 * i)])
+                own = own @ turned(grip[:, None] * v) if k < 3 else own
+                b.turn(R, c[f"{f}_{k}_{s}"], own @ back(R[:, c[f"{f}_{k}_{s}"]]))
+
+    # ---- the movement ----
+    def motion(self, clear=True):
+        """the movement in the format of the series. clear: hands and arms are kept out of the body"""
+        b = self.body
+        R, hips = self.solve()
+        if clear:
+            from .apart import part_ways
+
+            R, hips = part_ways(b, R, hips, self.loop, legs=False)
+        roles = [r for r in ROLES if r in b.roles]
+        q = quats(R[:, [b.roles[r] for r in roles]])
+        parts = {k: [int(round(x * self.fps)) for x in v] for k, v in self.parts.items()}
+        return Motion(roles, q, hips / b.tall, self.fps, self.loop, self.name, parts, dict(self.about))
+
+
+__all__ = ["Puppet", "heading"]

@@ -2,7 +2,7 @@
 
     library()                          {name: path}
     get("walk")                        a Motion, as it lies there
-    get("chair_sit", character)        made anew for this character, so that feet, seat and hands are exactly right for its body
+    get("chair_sit", character)        made anew for this character: feet on its floor, the seat under it. Hands may miss, see the README
     get("chair_sit", character, seat=0.50)
 
 Names are those that the flat of NeuralHome uses. For its few movements that are not made yet `like` names the nearest one.
@@ -79,7 +79,8 @@ def like(name):
 
 def get(name, character=None, **options):
     """a ready movement. With a character, or with options of its rule such as seat= or touch=, it is made anew for that body, which takes
-    a few seconds; the file alone fits other bodies about as well as movements usually do"""
+    a few seconds. A hand may then miss its target by some centimetres, because arms are kept out of the body. The file alone fits other
+    bodies about as well as movements usually do"""
     from .rules import make
 
     own = like(name)

@@ -346,7 +346,7 @@ def report(motion, character=None, on=None):
     return dict(
         slide_mm=round(slide["mean"], 1),
         slide_worst_mm=round(slide["worst"], 1),
-        under_floor_mm=round(max(-under, 0) * 1000, 1),
+        under_floor_mm=round(max(-under, 0.0) * 1000, 1) + 0.0,
         inside_mm=round(max(float(d.max()) for d in depth(motion, body).values()) * 1000, 1),
         beyond_joints_deg=round(max(limits.over(motion, body).values(), default=0.0), 1),
         fastest_deg_s=round(float(np.degrees(v.max())), 0),

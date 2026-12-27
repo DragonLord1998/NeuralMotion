@@ -1,133 +1,334 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NeuralMotion</title>
-<style>
-  :root { color-scheme: light; --ink: #22272b; --quiet: #6a737a; --line: #d5d9d6; --paper: #f7f8f6; --mark: #1f6f8b; }
-  * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; display: grid; grid-template: 1fr auto / auto 1fr; font: 14px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
-  nav { grid-row: 1 / 3; width: 210px; overflow: auto; border-right: 1px solid var(--line); padding: 8px 0; }
-  nav[hidden] { display: none; }
-  nav input { width: calc(100% - 24px); margin: 4px 12px 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; font: inherit; background: #fff; }
-  nav button { display: block; width: 100%; padding: 4px 14px; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-  nav button:hover { background: #eceeea; }
-  nav button[aria-current='true'] { background: var(--mark); color: #fff; }
-  main { position: relative; min-width: 0; min-height: 0; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-  #about { position: absolute; left: 16px; top: 12px; pointer-events: none; max-width: 420px; }
-  #about h1 { margin: 0; font-size: 18px; font-weight: 600; }
-  #about p { margin: 2px 0; color: var(--quiet); }
-  #numbers { position: absolute; right: 16px; top: 12px; border-collapse: collapse; pointer-events: none; font-variant-numeric: tabular-nums; }
-  #numbers td { padding: 1px 0 1px 12px; color: var(--quiet); }
-  #numbers td + td { text-align: right; color: var(--ink); }
-  footer { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
-  footer button, footer select { font: inherit; padding: 5px 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: inherit; cursor: pointer; }
-  #play { min-width: 74px; }
-  #track { position: relative; flex: 1 1 260px; height: 30px; }
-  #bands { position: absolute; left: 0; right: 0; top: 11px; height: 8px; border-radius: 4px; overflow: hidden; background: #dfe3df; }
-  #bands span { position: absolute; top: 0; bottom: 0; }
-  #track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  #head { position: absolute; top: 5px; width: 3px; height: 20px; margin-left: -1px; border-radius: 2px; background: var(--ink); pointer-events: none; }
-  #track input:focus-visible ~ #head { outline: 2px solid var(--mark); outline-offset: 2px; }
-  #time { min-width: 92px; font-variant-numeric: tabular-nums; color: var(--quiet); }
-  #wrong { position: absolute; inset: auto 16px 16px; color: #9a2b20; }
-  @media (max-width: 640px) { body { grid-template: auto 1fr auto / 1fr; } nav { grid-row: auto; width: auto; max-height: 120px; border-right: 0; border-bottom: 1px solid var(--line); } #numbers { display: none; } }
-</style>
-<nav id="list" aria-label="Movements"><input id="find" type="search" placeholder="Find a movement" aria-label="Find a movement"><div id="names"></div></nav>
-<main>
-  <canvas id="view" aria-label="The character, moving. Drag to look from another side, scroll to come closer"></canvas>
-  <div id="about"><h1 id="name"></h1><p id="note"></p></div>
-  <table id="numbers"></table>
-  <p id="wrong" role="alert"></p>
-</main>
-<footer>
-  <button id="play">Pause</button>
-  <div id="track"><div id="bands"></div><input id="at" type="range" min="0" max="1" step="0.0005" value="0" aria-label="Where in the movement"><div id="head"></div></div>
-  <span id="time"></span>
-  <select id="speed" aria-label="Speed"><option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>Normal speed</option><option value="2">2 × speed</option></select>
-  <label><input id="bones" type="checkbox"> Bones</label>
-</footer>
-<script>
-'use strict';
-const DATA = /*DATA*/ null;
-const $ = (id) => document.getElementById(id);
-const fail = (text) => ($('wrong').textContent = text);
-const get = async (what) => {
-  if (DATA) return DATA[what];
-  const r = await fetch(what);
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
-};
-const unpack = (text, Kind) => {
-  const s = atob(text), b = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
-  return new Kind(b.buffer);
-};
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NeuralMotion</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #22272b;
+      --quiet: #6a737a;
+      --line: #d5d9d6;
+      --paper: #f7f8f6;
+      --mark: #1f6f8b;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      height: 100vh;
+      display: grid;
+      grid-template: 1fr auto / auto 1fr;
+      font:
+        14px/1.4 system-ui,
+        sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    nav {
+      grid-row: 1 / 3;
+      width: 210px;
+      overflow: auto;
+      border-right: 1px solid var(--line);
+      padding: 8px 0;
+    }
+    nav[hidden] {
+      display: none;
+    }
+    nav input {
+      width: calc(100% - 24px);
+      margin: 4px 12px 8px;
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font: inherit;
+      background: #fff;
+    }
+    nav button {
+      display: block;
+      width: 100%;
+      padding: 4px 14px;
+      border: 0;
+      background: none;
+      text-align: left;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+    nav button:hover {
+      background: #eceeea;
+    }
+    nav button[aria-current='true'] {
+      background: var(--mark);
+      color: #fff;
+    }
+    main {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #about {
+      position: absolute;
+      left: 16px;
+      top: 12px;
+      pointer-events: none;
+      max-width: 420px;
+    }
+    #about h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    #about p {
+      margin: 2px 0;
+      color: var(--quiet);
+    }
+    #numbers {
+      position: absolute;
+      right: 16px;
+      top: 12px;
+      border-collapse: collapse;
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+    #numbers td {
+      padding: 1px 0 1px 12px;
+      color: var(--quiet);
+    }
+    #numbers td + td {
+      text-align: right;
+      color: var(--ink);
+    }
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: center;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+    }
+    footer button,
+    footer select {
+      font: inherit;
+      padding: 5px 12px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: #fff;
+      color: inherit;
+      cursor: pointer;
+    }
+    #play {
+      min-width: 74px;
+    }
+    #track {
+      position: relative;
+      flex: 1 1 260px;
+      height: 30px;
+    }
+    #bands {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 11px;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #dfe3df;
+    }
+    #bands span {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+    }
+    #track input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    #head {
+      position: absolute;
+      top: 5px;
+      width: 3px;
+      height: 20px;
+      margin-left: -1px;
+      border-radius: 2px;
+      background: var(--ink);
+      pointer-events: none;
+    }
+    #track input:focus-visible ~ #head {
+      outline: 2px solid var(--mark);
+      outline-offset: 2px;
+    }
+    #time {
+      min-width: 92px;
+      font-variant-numeric: tabular-nums;
+      color: var(--quiet);
+    }
+    #wrong {
+      position: absolute;
+      inset: auto 16px 16px;
+      color: #9a2b20;
+    }
+    @media (max-width: 640px) {
+      body {
+        grid-template: auto 1fr auto / 1fr;
+      }
+      nav {
+        grid-row: auto;
+        width: auto;
+        max-height: 120px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      #numbers {
+        display: none;
+      }
+    }
+  </style>
+  <nav id="list" aria-label="Movements">
+    <input id="find" type="search" placeholder="Find a movement" aria-label="Find a movement" />
+    <div id="names"></div>
+  </nav>
+  <main>
+    <canvas id="view" aria-label="The character, moving. Drag to look from another side, scroll to come closer"></canvas>
+    <div id="about">
+      <h1 id="name"></h1>
+      <p id="note"></p>
+    </div>
+    <table id="numbers"></table>
+    <p id="wrong" role="alert"></p>
+  </main>
+  <footer>
+    <button id="play">Pause</button>
+    <div id="track">
+      <div id="bands"></div>
+      <input id="at" type="range" min="0" max="1" step="0.0005" value="0" aria-label="Where in the movement" />
+      <div id="head"></div>
+    </div>
+    <span id="time"></span>
+    <select id="speed" aria-label="Speed">
+      <option value="0.25">¼ speed</option>
+      <option value="0.5">½ speed</option>
+      <option value="1" selected>Normal speed</option>
+      <option value="2">2 × speed</option>
+    </select>
+    <label><input id="bones" type="checkbox" /> Bones</label>
+  </footer>
+  <script>
+    'use strict';
+    const DATA = /*DATA*/ null;
+    const $ = (id) => document.getElementById(id);
+    const fail = (text) => ($('wrong').textContent = text);
+    const get = async (what) => {
+      if (DATA) return DATA[what];
+      const r = await fetch(what);
+      if (!r.ok) throw new Error(await r.text());
+      return r.json();
+    };
+    const unpack = (text, Kind) => {
+      const s = atob(text),
+        b = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+      return new Kind(b.buffer);
+    };
 
-// ---- small mathematics: 3 x 3 turns, row by row ----
-const times = (a, b) => {
-  const o = new Array(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
-  return o;
-};
-const by = (m, x, y, z) => [m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z];
-const turn = (x, y, z, w) => {
-  const n = 1 / Math.hypot(x, y, z, w);
-  (x *= n), (y *= n), (z *= n), (w *= n);
-  return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
-};
-const ONE = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    // ---- small mathematics: 3 x 3 turns, row by row ----
+    const times = (a, b) => {
+      const o = new Array(9);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+      return o;
+    };
+    const by = (m, x, y, z) => [m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z];
+    const turn = (x, y, z, w) => {
+      const n = 1 / Math.hypot(x, y, z, w);
+      ((x *= n), (y *= n), (z *= n), (w *= n));
+      return [
+        1 - 2 * (y * y + z * z),
+        2 * (x * y - z * w),
+        2 * (x * z + y * w),
+        2 * (x * y + z * w),
+        1 - 2 * (x * x + z * z),
+        2 * (y * z - x * w),
+        2 * (x * z - y * w),
+        2 * (y * z + x * w),
+        1 - 2 * (x * x + y * y),
+      ];
+    };
+    const ONE = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
-// ---- the character ----
-let gl, body, motion, clock = 0, playing = true, last = 0;
-const camera = { turn: 0.6, up: 0.12, far: 3.6, at: [0, 0.85, 0] };
+    // ---- the character ----
+    let gl,
+      body,
+      motion,
+      clock = 0,
+      playing = true,
+      last = 0;
+    const camera = { turn: 0.6, up: 0.12, far: 3.6, at: [0, 0.85, 0] };
 
-function normals(x, f) {
-  const n = new Float32Array(x.length), same = new Map(), first = new Int32Array(x.length / 3);
-  for (let i = 0; i < first.length; i++) {
-    const key = Math.round(x[3 * i] * 1e5) + ',' + Math.round(x[3 * i + 1] * 1e5) + ',' + Math.round(x[3 * i + 2] * 1e5);
-    if (!same.has(key)) same.set(key, i);
-    first[i] = same.get(key);
-  }
-  for (let t = 0; t < f.length; t += 3) {
-    const [a, b, c] = [first[f[t]] * 3, first[f[t + 1]] * 3, first[f[t + 2]] * 3];
-    const u = [x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]], v = [x[c] - x[a], x[c + 1] - x[a + 1], x[c + 2] - x[a + 2]];
-    const m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    for (const i of [a, b, c]) for (let k = 0; k < 3; k++) n[i + k] += m[k];
-  }
-  for (let i = 0; i < first.length; i++) if (first[i] !== i) for (let k = 0; k < 3; k++) n[3 * i + k] = n[3 * first[i] + k];
-  return n;
-}
+    function normals(x, f) {
+      const n = new Float32Array(x.length),
+        same = new Map(),
+        first = new Int32Array(x.length / 3);
+      for (let i = 0; i < first.length; i++) {
+        const key = Math.round(x[3 * i] * 1e5) + ',' + Math.round(x[3 * i + 1] * 1e5) + ',' + Math.round(x[3 * i + 2] * 1e5);
+        if (!same.has(key)) same.set(key, i);
+        first[i] = same.get(key);
+      }
+      for (let t = 0; t < f.length; t += 3) {
+        const [a, b, c] = [first[f[t]] * 3, first[f[t + 1]] * 3, first[f[t + 2]] * 3];
+        const u = [x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]],
+          v = [x[c] - x[a], x[c + 1] - x[a + 1], x[c + 2] - x[a + 2]];
+        const m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        for (const i of [a, b, c]) for (let k = 0; k < 3; k++) n[i + k] += m[k];
+      }
+      for (let i = 0; i < first.length; i++) if (first[i] !== i) for (let k = 0; k < 3; k++) n[3 * i + k] = n[3 * first[i] + k];
+      return n;
+    }
 
-const LOOKS = { suit: [0.16, 0.36, 0.55], skin: [0.8, 0.6, 0.48], eyes: [0.94, 0.94, 0.92] };
+    const LOOKS = { suit: [0.16, 0.36, 0.55], skin: [0.8, 0.6, 0.48], eyes: [0.94, 0.94, 0.92], lashes: null }; // lashes need a picture to be see-through
 
-function program(vertex, fragment) {
-  const p = gl.createProgram();
-  for (const [kind, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-    const s = gl.createShader(kind);
-    gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + text);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    gl.attachShader(p, s);
-  }
-  gl.linkProgram(p);
-  const at = {};
-  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
-    const n = gl.getActiveUniform(p, i).name;
-    at[n] = gl.getUniformLocation(p, n);
-  }
-  return { p, at };
-}
+    function program(vertex, fragment) {
+      const p = gl.createProgram();
+      for (const [kind, text] of [
+        [gl.VERTEX_SHADER, vertex],
+        [gl.FRAGMENT_SHADER, fragment],
+      ]) {
+        const s = gl.createShader(kind);
+        gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + text);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        gl.attachShader(p, s);
+      }
+      gl.linkProgram(p);
+      const at = {};
+      for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+        const n = gl.getActiveUniform(p, i).name;
+        at[n] = gl.getUniformLocation(p, n);
+      }
+      return { p, at };
+    }
 
-const SUN = [0.35, 0.86, 0.38];
-let skin, plain;
+    const SUN = [0.35, 0.86, 0.38];
+    let skin, plain;
 
-function start(c) {
-  gl = $('view').getContext('webgl2', { antialias: true, stencil: true, alpha: false });
-  if (!gl) throw new Error('This page needs WebGL 2, which this browser does not offer.');
-  skin = program(
-    `layout(location=0) in vec3 x; layout(location=1) in vec3 n; layout(location=2) in uvec4 j; layout(location=3) in vec4 w;
+    function start(c) {
+      gl = $('view').getContext('webgl2', { antialias: true, stencil: true, alpha: false });
+      if (!gl) throw new Error('This page needs WebGL 2, which this browser does not offer.');
+      skin = program(
+        `layout(location=0) in vec3 x; layout(location=1) in vec3 n; layout(location=2) in uvec4 j; layout(location=3) in vec4 w;
      uniform highp sampler2D bones; uniform mat4 view; uniform float flat_; uniform vec3 sun; out vec3 look; out vec3 spot;
      void main() {
        mat4x3 M = mat4x3(0.0);
@@ -139,245 +340,342 @@ function start(c) {
        if (flat_ > 0.5) p = vec3(p.xz - sun.xz * p.y / sun.y, 0.002).xzy;
        look = mat3(M) * n; spot = p; gl_Position = view * vec4(p, 1.0);
      }`,
-    `in vec3 look; in vec3 spot; uniform vec3 colour; uniform vec3 sun; uniform float flat_; uniform vec3 eye; out vec4 o;
+        `in vec3 look; in vec3 spot; uniform vec3 colour; uniform vec3 sun; uniform float flat_; uniform vec3 eye; out vec4 o;
      void main() {
        if (flat_ > 0.5) { o = vec4(0.12, 0.15, 0.17, 0.22); return; }
        vec3 n = normalize(look), v = normalize(eye - spot); if (dot(n, v) < 0.0) n = -n;
        float key = max(dot(n, normalize(sun)), 0.0), rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
        vec3 l = vec3(0.40, 0.43, 0.47) * (0.65 + 0.35 * n.y) + vec3(0.72, 0.69, 0.64) * key + 0.16 * rim;
        o = vec4(pow(pow(colour, vec3(2.2)) * l * 1.25, vec3(1.0 / 2.2)), 1.0);
-     }`
-  );
-  plain = program(
-    `layout(location=0) in vec3 x; layout(location=1) in vec4 c; uniform mat4 view; out vec4 k; out vec3 p; void main() { k = c; p = x; gl_Position = view * vec4(x, 1.0); }`,
-    `in vec4 k; in vec3 p; uniform float grid; out vec4 o;
+     }`,
+      );
+      plain = program(
+        `layout(location=0) in vec3 x; layout(location=1) in vec4 c; uniform mat4 view; out vec4 k; out vec3 p; void main() { k = c; p = x; gl_Position = view * vec4(x, 1.0); }`,
+        `in vec4 k; in vec3 p; uniform float grid; out vec4 o;
      void main() {
        o = k; if (grid < 0.5) return;
        vec2 q = abs(fract(p.xz * 2.0 - 0.5) - 0.5) / fwidth(p.xz * 2.0);
        float line = 1.0 - min(min(q.x, q.y), 1.0), far = smoothstep(4.5, 1.5, length(p.xz));
        o = vec4(mix(vec3(0.925, 0.933, 0.918), vec3(0.78, 0.80, 0.78), line * far), 1.0);
-     }`
-  );
-  const J = c.parent.length, b = { ...c, J };
-  for (const k of ['joints', 'file_joints', 'made']) b[k] = unpack(c[k], Float32Array);
-  const x = unpack(c.points, Float32Array), f = unpack(c.faces, Uint32Array);
-  b.count = f.length;
-  b.vao = gl.createVertexArray();
-  gl.bindVertexArray(b.vao);
-  const give = (place, data, size, kind, whole) => {
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(place);
-    whole ? gl.vertexAttribIPointer(place, size, kind, 0, 0) : gl.vertexAttribPointer(place, size, kind, false, 0, 0);
-  };
-  give(0, x, 3, gl.FLOAT);
-  give(1, normals(x, f), 3, gl.FLOAT);
-  give(2, unpack(c.bones, Uint16Array), 4, gl.UNSIGNED_SHORT, true);
-  give(3, unpack(c.weights, Float32Array), 4, gl.FLOAT);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, f, gl.STATIC_DRAW);
-  b.texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, b.texture);
-  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
-  gl.bindVertexArray(null);
-  b.free = gl.createVertexArray();
-  b.buffer = gl.createBuffer();
-  gl.bindVertexArray(b.free);
-  gl.bindBuffer(gl.ARRAY_BUFFER, b.buffer);
-  gl.enableVertexAttribArray(0);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
-  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
-  gl.bindVertexArray(null);
-  b.pose = new Float32Array(J * 12);
-  return b;
-}
-
-// ---- the movement: the same as nce.motion.spread and the places of the joints after it ----
-function read(d) {
-  const m = { ...d, turns: unpack(d.turns, Int16Array), hips: unpack(d.hips, Float32Array) };
-  m.own = new Map(d.bones.map((r, i) => [body.roles[r], i]).filter(([j]) => j !== undefined));
-  m.long = d.loop ? d.frames / d.fps : (d.frames - 1) / d.fps;
-  return m;
-}
-
-function pose(m, seconds) {
-  const n = m.frames, s = m.loop ? (seconds * m.fps) % n : Math.min(seconds * m.fps, n - 1);
-  const a = Math.floor(s) % n, b = m.loop ? (a + 1) % n : Math.min(a + 1, n - 1), f = s - Math.floor(s);
-  const R = [], P = [], wide = m.bones.length * 4, X = body.joints;
-  for (let j = 0; j < body.J; j++) {
-    const p = body.parent[j], k = m.own.get(j);
-    if (k !== undefined) {
-      const q = [0, 0, 0, 0], u = a * wide + k * 4, v = b * wide + k * 4;
-      let same = 0;
-      for (let i = 0; i < 4; i++) same += m.turns[u + i] * m.turns[v + i];
-      for (let i = 0; i < 4; i++) q[i] = m.turns[u + i] * (1 - f) + m.turns[v + i] * f * (same < 0 ? -1 : 1);
-      R.push(turn(...q));
-    } else R.push(p < 0 ? ONE : R[p]);
-    if (p < 0) P.push([X[3 * j], X[3 * j + 1], X[3 * j + 2]]);
-    else {
-      const o = by(R[p], X[3 * j] - X[3 * p], X[3 * j + 1] - X[3 * p + 1], X[3 * j + 2] - X[3 * p + 2]);
-      P.push([P[p][0] + o[0], P[p][1] + o[1], P[p][2] + o[2]]);
+     }`,
+      );
+      const J = c.parent.length,
+        b = { ...c, J };
+      for (const k of ['joints', 'file_joints', 'made']) b[k] = unpack(c[k], Float32Array);
+      const x = unpack(c.points, Float32Array),
+        f = unpack(c.faces, Uint32Array);
+      b.count = f.length;
+      b.vao = gl.createVertexArray();
+      gl.bindVertexArray(b.vao);
+      const give = (place, data, size, kind, whole) => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(place);
+        whole ? gl.vertexAttribIPointer(place, size, kind, 0, 0) : gl.vertexAttribPointer(place, size, kind, false, 0, 0);
+      };
+      give(0, x, 3, gl.FLOAT);
+      give(1, normals(x, f), 3, gl.FLOAT);
+      give(2, unpack(c.bones, Uint16Array), 4, gl.UNSIGNED_SHORT, true);
+      give(3, unpack(c.weights, Float32Array), 4, gl.FLOAT);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, f, gl.STATIC_DRAW);
+      b.texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, b.texture);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      gl.bindVertexArray(null);
+      b.free = gl.createVertexArray();
+      b.buffer = gl.createBuffer();
+      gl.bindVertexArray(b.free);
+      gl.bindBuffer(gl.ARRAY_BUFFER, b.buffer);
+      gl.enableVertexAttribArray(0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+      gl.bindVertexArray(null);
+      b.pose = new Float32Array(J * 12);
+      return b;
     }
-  }
-  const h = [0, 1, 2].map((i) => (m.hips[a * 3 + i] * (1 - f) + m.hips[b * 3 + i] * f) * body.tall - P[body.roles.hips][i]);
-  for (let j = 0; j < body.J; j++) {
-    for (let i = 0; i < 3; i++) P[j][i] += h[i];
-    const M = times(R[j], body.made.subarray(9 * j, 9 * j + 9)), F = body.file_joints, o = by(M, F[3 * j], F[3 * j + 1], F[3 * j + 2]);
-    for (let i = 0; i < 3; i++) body.pose.set([M[3 * i], M[3 * i + 1], M[3 * i + 2], P[j][i] - o[i]], j * 12 + i * 4);
-  }
-  return P;
-}
 
-// ---- drawing ----
-function looking(w, h) {
-  const { turn: t, up, far, at } = camera, c = Math.cos(up), z = [Math.sin(t) * c, Math.sin(up), Math.cos(t) * c];
-  const eye = at.map((v, i) => v + z[i] * far), x = [Math.cos(t), 0, -Math.sin(t)];
-  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
-  const f = 1 / Math.tan(0.3), near = 0.05, end = 60, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const r = [x, y, z], V = r.map((v) => [...v, -dot(v, eye)]), a = (f * h) / w, k = (end + near) / (near - end), q = (2 * end * near) / (near - end);
-  const M = [];
-  for (let i = 0; i < 4; i++) M.push(V[0][i] * a, V[1][i] * f, V[2][i] * k + (i === 3 ? q : 0), -V[2][i]);
-  return { view: new Float32Array(M), eye };
-}
-
-const box = (lo, hi, c) => {
-  const v = (i) => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]], out = [];
-  for (const [s, ...q] of [[1.0, 2, 6, 7, 3], [0.82, 4, 5, 7, 6], [0.82, 0, 2, 3, 1], [0.9, 1, 3, 7, 5], [0.9, 0, 4, 6, 2]])
-    for (const i of [q[0], q[1], q[2], q[0], q[2], q[3]]) out.push(...v(i), c[0] * s, c[1] * s, c[2] * s, 1);
-  return out;
-};
-
-function draw(P) {
-  const view = $('view'), k = Math.min(devicePixelRatio || 1, 2), w = Math.round(view.clientWidth * k), h = Math.round(view.clientHeight * k);
-  if (view.width !== w || view.height !== h) (view.width = w), (view.height = h);
-  if (!w || !h) return;
-  const hips = P[body.roles.hips];
-  for (const [i, v] of [[0, hips[0]], [2, hips[2]]]) camera.at[i] += (v - camera.at[i]) * 0.08;
-  const cam = looking(w, h);
-  gl.viewport(0, 0, w, h);
-  gl.clearColor(0.925, 0.933, 0.918, 1);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-  gl.enable(gl.DEPTH_TEST);
-  const free = (numbers, kind, grid = 0) => {
-    gl.useProgram(plain.p);
-    gl.uniformMatrix4fv(plain.at.view, false, cam.view);
-    gl.uniform1f(plain.at.grid, grid);
-    gl.bindVertexArray(body.free);
-    gl.bindBuffer(gl.ARRAY_BUFFER, body.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(numbers), gl.DYNAMIC_DRAW);
-    gl.drawArrays(kind, 0, numbers.length / 7);
-  };
-  const floor = [];
-  for (const [x, z] of [[-9, -9], [-9, 9], [9, 9], [-9, -9], [9, 9], [9, -9]]) floor.push(x, 0, z, 0.9, 0.9, 0.9, 1);
-  free(floor, gl.TRIANGLES, 1);
-  const seat = motion.about.seat;
-  if (seat && seat[1] > 0.05 && !$('bones').checked) {
-    const [x, y, z] = seat, lie = motion.about.lie;
-    free(box(lie ? [x - 1.15, 0, z - 0.4] : [x - 0.24, 0, z - 0.26], lie ? [x + 0.95, y, z + 0.24] : [x + 0.24, y, z + 0.18], [0.80, 0.78, 0.73]), gl.TRIANGLES);
-  }
-  if ($('bones').checked) {
-    const lines = [], dot = [0.12, 0.44, 0.55, 1];
-    for (let j = 0; j < body.J; j++) if (body.parent[j] >= 0) lines.push(...P[body.parent[j]], ...dot, ...P[j], ...dot);
-    gl.disable(gl.DEPTH_TEST);
-    free(lines, gl.LINES);
-  } else {
-    gl.useProgram(skin.p);
-    gl.bindVertexArray(body.vao);
-    gl.bindTexture(gl.TEXTURE_2D, body.texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 3, body.J, 0, gl.RGBA, gl.FLOAT, body.pose);
-    gl.uniformMatrix4fv(skin.at.view, false, cam.view);
-    gl.uniform3fv(skin.at.sun, SUN);
-    gl.uniform3fv(skin.at.eye, cam.eye);
-    gl.uniform1f(skin.at.flat_, 1);
-    gl.enable(gl.BLEND);
-    gl.enable(gl.STENCIL_TEST); // every spot of the floor gets the shadow only once
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.stencilFunc(gl.EQUAL, 0, 255);
-    gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-    gl.depthMask(false);
-    gl.drawElements(gl.TRIANGLES, body.count, gl.UNSIGNED_INT, 0);
-    gl.depthMask(true);
-    gl.disable(gl.STENCIL_TEST);
-    gl.disable(gl.BLEND);
-    gl.uniform1f(skin.at.flat_, 0);
-    for (const [name, from, to] of body.parts) {
-      gl.uniform3fv(skin.at.colour, LOOKS[name] || [0.62, 0.68, 0.72]);
-      gl.drawElements(gl.TRIANGLES, (to - from) * 3, gl.UNSIGNED_INT, from * 12);
+    // ---- the movement: the same as nce.motion.spread and the places of the joints after it ----
+    function read(d) {
+      const m = { ...d, turns: unpack(d.turns, Int16Array), hips: unpack(d.hips, Float32Array) };
+      m.own = new Map(d.bones.map((r, i) => [body.roles[r], i]).filter(([j]) => j !== undefined));
+      m.long = d.loop ? d.frames / d.fps : (d.frames - 1) / d.fps;
+      return m;
     }
-  }
-  gl.bindVertexArray(null);
-}
 
-function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.1);
-  last = now;
-  if (motion) {
-    if (playing) clock += dt * $('speed').value;
-    if (clock >= motion.long) clock = motion.loop ? clock % motion.long : playing ? 0 : motion.long;
-    draw(pose(motion, clock));
-    const f = clock / motion.long;
-    if (document.activeElement !== $('at') || playing) $('at').value = f;
-    $('head').style.left = f * 100 + '%';
-    $('time').textContent = `${clock.toFixed(2)} / ${motion.long.toFixed(2)} s`;
-  }
-  requestAnimationFrame(frame);
-}
-
-const WORDS = { slide_mm: ['Feet slide', 'mm'], under_floor_mm: ['Under the floor', 'mm'], inside_mm: ['Limbs inside the body', 'mm'], beyond_joints_deg: ['Joints beyond their range', '°'], seam: ['Jolt at the seam', '×'] };
-
-async function choose(name) {
-  const d = await get('motion/' + name);
-  motion = read(d);
-  clock = 0;
-  camera.at[0] = camera.at[2] = 0;
-  $('name').textContent = d.about.label || d.name || name;
-  $('note').textContent = [d.name || name, d.loop ? 'loop' : Object.keys(d.parts).length ? 'in, loop, out' : 'once', d.about.origin].filter(Boolean).join(' · ');
-  const bands = $('bands');
-  bands.replaceChildren();
-  for (const [part, colour] of [['in', '#b9cdd3'], ['loop', '#1f6f8b'], ['out', '#b9cdd3']]) {
-    if (!d.parts[part]) continue;
-    const s = document.createElement('span'), [a, b] = d.parts[part];
-    Object.assign(s.style, { left: (a / (d.frames - 1)) * 100 + '%', width: ((b - a) / (d.frames - 1)) * 100 + '%', background: colour });
-    s.title = part;
-    bands.append(s);
-  }
-  for (const b of $('names').children) b.setAttribute('aria-current', b.dataset.name === name);
-  $('numbers').replaceChildren();
-  const r = await get('report/' + name).catch(() => null);
-  if (!r || motion.name !== d.name) return;
-  $('numbers').replaceChildren();
-  for (const [key, [text, unit]] of Object.entries(WORDS)) if (key in r) {
-    const row = $('numbers').insertRow();
-    row.insertCell().textContent = text;
-    row.insertCell().textContent = `${r[key]} ${unit}`;
-  }
-}
-
-(async () => {
-  try {
-    body = start(await get('character'));
-    const names = await get('names');
-    for (const n of names) {
-      const b = document.createElement('button');
-      b.textContent = n.replace(/_/g, ' ');
-      b.dataset.name = n;
-      b.onclick = () => choose(n).catch((e) => fail(e.message));
-      $('names').append(b);
+    function pose(m, seconds) {
+      const n = m.frames,
+        s = m.loop ? (seconds * m.fps) % n : Math.min(seconds * m.fps, n - 1);
+      const a = Math.floor(s) % n,
+        b = m.loop ? (a + 1) % n : Math.min(a + 1, n - 1),
+        f = s - Math.floor(s);
+      const R = [],
+        P = [],
+        wide = m.bones.length * 4,
+        X = body.joints;
+      for (let j = 0; j < body.J; j++) {
+        const p = body.parent[j],
+          k = m.own.get(j);
+        if (k !== undefined) {
+          const q = [0, 0, 0, 0],
+            u = a * wide + k * 4,
+            v = b * wide + k * 4;
+          let same = 0;
+          for (let i = 0; i < 4; i++) same += m.turns[u + i] * m.turns[v + i];
+          for (let i = 0; i < 4; i++) q[i] = m.turns[u + i] * (1 - f) + m.turns[v + i] * f * (same < 0 ? -1 : 1);
+          R.push(turn(...q));
+        } else R.push(p < 0 ? ONE : R[p]);
+        if (p < 0) P.push([X[3 * j], X[3 * j + 1], X[3 * j + 2]]);
+        else {
+          const o = by(R[p], X[3 * j] - X[3 * p], X[3 * j + 1] - X[3 * p + 1], X[3 * j + 2] - X[3 * p + 2]);
+          P.push([P[p][0] + o[0], P[p][1] + o[1], P[p][2] + o[2]]);
+        }
+      }
+      const h = [0, 1, 2].map((i) => (m.hips[a * 3 + i] * (1 - f) + m.hips[b * 3 + i] * f) * body.tall - P[body.roles.hips][i]);
+      for (let j = 0; j < body.J; j++) {
+        for (let i = 0; i < 3; i++) P[j][i] += h[i];
+        const M = times(R[j], body.made.subarray(9 * j, 9 * j + 9)),
+          F = body.file_joints,
+          o = by(M, F[3 * j], F[3 * j + 1], F[3 * j + 2]);
+        for (let i = 0; i < 3; i++) body.pose.set([M[3 * i], M[3 * i + 1], M[3 * i + 2], P[j][i] - o[i]], j * 12 + i * 4);
+      }
+      return P;
     }
-    $('list').hidden = names.length < 2;
-    $('find').oninput = (e) => { for (const b of $('names').children) b.hidden = !b.textContent.includes(e.target.value.toLowerCase()); };
-    $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
-    $('at').oninput = (e) => { clock = e.target.value * motion.long; playing = false; $('play').textContent = 'Play'; };
-    addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|BUTTON|SELECT/.test(e.target.tagName)) { e.preventDefault(); $('play').click(); } });
-    const view = $('view');
-    view.onpointerdown = (e) => view.setPointerCapture(e.pointerId);
-    view.onpointermove = (e) => { if (e.buttons) { camera.turn -= e.movementX * 0.008; camera.up = Math.min(1.4, Math.max(-0.05, camera.up + e.movementY * 0.006)); } };
-    view.addEventListener('wheel', (e) => { e.preventDefault(); camera.far = Math.min(12, Math.max(0.8, camera.far * Math.exp(e.deltaY * 0.001))); }, { passive: false });
-    const wanted = decodeURIComponent(location.hash.slice(1));
-    await choose(names.includes(wanted) ? wanted : names[0]);
-    requestAnimationFrame((t) => { last = t; frame(t); document.body.dataset.ready = 'yes'; });
-  } catch (e) { fail(e.message); }
-})();
-</script>
+
+    // ---- drawing ----
+    function looking(w, h) {
+      const { turn: t, up, far, at } = camera,
+        c = Math.cos(up),
+        z = [Math.sin(t) * c, Math.sin(up), Math.cos(t) * c];
+      const eye = at.map((v, i) => v + z[i] * far),
+        x = [Math.cos(t), 0, -Math.sin(t)];
+      const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+      const f = 1 / Math.tan(0.3),
+        near = 0.05,
+        end = 60,
+        dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const r = [x, y, z],
+        V = r.map((v) => [...v, -dot(v, eye)]),
+        a = (f * h) / w,
+        k = (end + near) / (near - end),
+        q = (2 * end * near) / (near - end);
+      const M = [];
+      for (let i = 0; i < 4; i++) M.push(V[0][i] * a, V[1][i] * f, V[2][i] * k + (i === 3 ? q : 0), -V[2][i]);
+      return { view: new Float32Array(M), eye };
+    }
+
+    const box = (lo, hi, c) => {
+      const v = (i) => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]],
+        out = [];
+      for (const [s, ...q] of [
+        [1.0, 2, 6, 7, 3],
+        [0.82, 4, 5, 7, 6],
+        [0.82, 0, 2, 3, 1],
+        [0.9, 1, 3, 7, 5],
+        [0.9, 0, 4, 6, 2],
+      ])
+        for (const i of [q[0], q[1], q[2], q[0], q[2], q[3]]) out.push(...v(i), c[0] * s, c[1] * s, c[2] * s, 1);
+      return out;
+    };
+
+    function draw(P) {
+      const view = $('view'),
+        k = Math.min(devicePixelRatio || 1, 2),
+        w = Math.round(view.clientWidth * k),
+        h = Math.round(view.clientHeight * k);
+      if (view.width !== w || view.height !== h) ((view.width = w), (view.height = h));
+      if (!w || !h) return;
+      const hips = P[body.roles.hips];
+      for (const [i, v] of [
+        [0, hips[0]],
+        [2, hips[2]],
+      ])
+        camera.at[i] += (v - camera.at[i]) * 0.08;
+      const cam = looking(w, h);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0.925, 0.933, 0.918, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      const free = (numbers, kind, grid = 0) => {
+        gl.useProgram(plain.p);
+        gl.uniformMatrix4fv(plain.at.view, false, cam.view);
+        gl.uniform1f(plain.at.grid, grid);
+        gl.bindVertexArray(body.free);
+        gl.bindBuffer(gl.ARRAY_BUFFER, body.buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(numbers), gl.DYNAMIC_DRAW);
+        gl.drawArrays(kind, 0, numbers.length / 7);
+      };
+      const floor = [];
+      for (const [x, z] of [
+        [-9, -9],
+        [-9, 9],
+        [9, 9],
+        [-9, -9],
+        [9, 9],
+        [9, -9],
+      ])
+        floor.push(x, 0, z, 0.9, 0.9, 0.9, 1);
+      free(floor, gl.TRIANGLES, 1);
+      const seat = motion.about.seat;
+      if (seat && seat[1] > 0.05 && !$('bones').checked) {
+        const [x, y, z] = seat,
+          lie = motion.about.lie;
+        free(
+          box(lie ? [x - 1.15, 0, z - 0.4] : [x - 0.24, 0, z - 0.26], lie ? [x + 0.95, y, z + 0.24] : [x + 0.24, y, z + 0.18], [0.8, 0.78, 0.73]),
+          gl.TRIANGLES,
+        );
+      }
+      if ($('bones').checked) {
+        const lines = [],
+          dot = [0.12, 0.44, 0.55, 1];
+        for (let j = 0; j < body.J; j++) if (body.parent[j] >= 0) lines.push(...P[body.parent[j]], ...dot, ...P[j], ...dot);
+        gl.disable(gl.DEPTH_TEST);
+        free(lines, gl.LINES);
+      } else {
+        gl.useProgram(skin.p);
+        gl.bindVertexArray(body.vao);
+        gl.bindTexture(gl.TEXTURE_2D, body.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 3, body.J, 0, gl.RGBA, gl.FLOAT, body.pose);
+        gl.uniformMatrix4fv(skin.at.view, false, cam.view);
+        gl.uniform3fv(skin.at.sun, SUN);
+        gl.uniform3fv(skin.at.eye, cam.eye);
+        gl.uniform1f(skin.at.flat_, 1);
+        gl.enable(gl.BLEND);
+        gl.enable(gl.STENCIL_TEST); // every spot of the floor gets the shadow only once
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.stencilFunc(gl.EQUAL, 0, 255);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+        gl.depthMask(false);
+        gl.drawElements(gl.TRIANGLES, body.count, gl.UNSIGNED_INT, 0);
+        gl.depthMask(true);
+        gl.disable(gl.STENCIL_TEST);
+        gl.disable(gl.BLEND);
+        gl.uniform1f(skin.at.flat_, 0);
+        for (const [name, from, to] of body.parts) {
+          if (LOOKS[name] === null) continue;
+          gl.uniform3fv(skin.at.colour, LOOKS[name] || [0.62, 0.68, 0.72]);
+          gl.drawElements(gl.TRIANGLES, (to - from) * 3, gl.UNSIGNED_INT, from * 12);
+        }
+      }
+      gl.bindVertexArray(null);
+    }
+
+    function frame(now) {
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      if (motion) {
+        if (playing) clock += dt * $('speed').value;
+        if (clock >= motion.long) clock = motion.loop ? clock % motion.long : playing ? 0 : motion.long;
+        draw(pose(motion, clock));
+        const f = clock / motion.long;
+        if (document.activeElement !== $('at') || playing) $('at').value = f;
+        $('head').style.left = f * 100 + '%';
+        $('time').textContent = `${clock.toFixed(2)} / ${motion.long.toFixed(2)} s`;
+      }
+      requestAnimationFrame(frame);
+    }
+
+    const WORDS = {
+      slide_mm: ['Feet slide', 'mm'],
+      under_floor_mm: ['Under the floor', 'mm'],
+      inside_mm: ['Limbs inside the body', 'mm'],
+      beyond_joints_deg: ['Joints beyond their range', '°'],
+      seam: ['Jolt at the seam', '×'],
+    };
+
+    async function choose(name) {
+      const d = await get('motion/' + name);
+      motion = read(d);
+      clock = 0;
+      camera.at[0] = camera.at[2] = 0;
+      $('name').textContent = d.about.label || d.name || name;
+      $('note').textContent = [d.name || name, d.loop ? 'loop' : Object.keys(d.parts).length ? 'in, loop, out' : 'once', d.about.origin]
+        .filter(Boolean)
+        .join(' · ');
+      const bands = $('bands');
+      bands.replaceChildren();
+      for (const [part, colour] of [
+        ['in', '#b9cdd3'],
+        ['loop', '#1f6f8b'],
+        ['out', '#b9cdd3'],
+      ]) {
+        if (!d.parts[part]) continue;
+        const s = document.createElement('span'),
+          [a, b] = d.parts[part];
+        Object.assign(s.style, { left: (a / (d.frames - 1)) * 100 + '%', width: ((b - a) / (d.frames - 1)) * 100 + '%', background: colour });
+        s.title = part;
+        bands.append(s);
+      }
+      for (const b of $('names').children) b.setAttribute('aria-current', b.dataset.name === name);
+      $('numbers').replaceChildren();
+      const r = await get('report/' + name).catch(() => null);
+      if (!r || motion.name !== d.name) return;
+      $('numbers').replaceChildren();
+      for (const [key, [text, unit]] of Object.entries(WORDS))
+        if (key in r) {
+          const row = $('numbers').insertRow();
+          row.insertCell().textContent = text;
+          row.insertCell().textContent = `${r[key]} ${unit}`;
+        }
+    }
+
+    (async () => {
+      try {
+        body = start(await get('character'));
+        const names = await get('names');
+        for (const n of names) {
+          const b = document.createElement('button');
+          b.textContent = n.replace(/_/g, ' ');
+          b.dataset.name = n;
+          b.onclick = () => choose(n).catch((e) => fail(e.message));
+          $('names').append(b);
+        }
+        $('list').hidden = names.length < 2;
+        $('find').oninput = (e) => {
+          for (const b of $('names').children) b.hidden = !b.textContent.includes(e.target.value.toLowerCase());
+        };
+        $('play').onclick = () => {
+          playing = !playing;
+          $('play').textContent = playing ? 'Pause' : 'Play';
+        };
+        $('at').oninput = (e) => {
+          clock = e.target.value * motion.long;
+          playing = false;
+          $('play').textContent = 'Play';
+        };
+        addEventListener('keydown', (e) => {
+          if (e.code === 'Space' && !/INPUT|BUTTON|SELECT/.test(e.target.tagName)) {
+            e.preventDefault();
+            $('play').click();
+          }
+        });
+        const view = $('view');
+        view.onpointerdown = (e) => view.setPointerCapture(e.pointerId);
+        view.onpointermove = (e) => {
+          if (e.buttons) {
+            camera.turn -= e.movementX * 0.008;
+            camera.up = Math.min(1.4, Math.max(-0.05, camera.up + e.movementY * 0.006));
+          }
+        };
+        view.addEventListener(
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            camera.far = Math.min(12, Math.max(0.8, camera.far * Math.exp(e.deltaY * 0.001)));
+          },
+          { passive: false },
+        );
+        const wanted = decodeURIComponent(location.hash.slice(1));
+        await choose(names.includes(wanted) ? wanted : names[0]);
+        requestAnimationFrame((t) => {
+          last = t;
+          frame(t);
+          document.body.dataset.ready = 'yes';
+        });
+      } catch (e) {
+        fail(e.message);
+      }
+    })();
+  </script>
 </html>

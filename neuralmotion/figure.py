@@ -117,13 +117,13 @@ def outwards(x, f):
 
 
 def example(name=None):
-    """where an example character lies: "alex", or "sam" (CC0). Without a name the one that NEURAL_CHARACTER names, then Alex, then Sam.
-    They are looked for in a copy of NeuralCharacterEngine. None if there is none"""
+    """where an example character lies: "alex", or "sam" (CC0). Without a name the one that NEURAL_CHARACTER names, then Sam, for whom
+    the ready movements were made, then Alex. They are looked for in a copy of NeuralCharacterEngine. None if there is none"""
     if name is None and Path(os.environ.get("NEURAL_CHARACTER", " ")).is_file():
         return os.environ["NEURAL_CHARACTER"]
     beside = Path(__file__).resolve().parents[2] / "NeuralCharacterEngine" / "examples"
     folders = (Path(nce.__file__).parents[1] / "examples", Path(nce.__file__).parent, beside)
-    return next((str(f / f"{n}.glb") for n in ([name] if name else ["alex", "sam"]) for f in folders if (f / f"{n}.glb").is_file()), None)
+    return next((str(f / f"{n}.glb") for n in ([name] if name else ["sam", "alex"]) for f in folders if (f / f"{n}.glb").is_file()), None)
 
 
 def load(path=None):

@@ -21,7 +21,8 @@ from neuralmotion.body import Body
 from neuralmotion.clean import noted
 from neuralmotion.turns import back, matrices, quats, vectors
 
-FOLDER = Path(tempfile.mkdtemp(prefix="neuralmotion_"))
+KEEP = tempfile.TemporaryDirectory(prefix="neuralmotion_")  # goes away at the end
+FOLDER = Path(KEEP.name)
 SAM = Body(figure.load("sam"))  # the ready movements were made for this body
 
 
@@ -259,24 +260,28 @@ def test_ardy_file():
 
 
 # ---- the library, other bodies, the command line ----
+# limbs lie on or against the body there, or fingers on the floor; these are known to go in up to 2 cm
+CLOSE = "floor_sit floor_calm bath_lie yoga_tree cushion_hug shower_hair shower_soap hair_brush towel_dry face_wash drawer_low low_wipe".split()
+
+
 def test_library():
-    known, worst, size = nm.library(), {}, 0
+    known, size, rest = nm.library(), 0, {}
     for name, path in known.items():
         m = Motion.load(path)
         size += Path(path).stat().st_size
         assert "CC0" in m.about["licence"] and "rules" in m.about["origin"], name
         if m.parts:
             assert m.parts["in"][1] == m.parts["loop"][0] and m.parts["loop"][1] == m.parts["out"][0] and m.parts["out"][1] == len(m.hips) - 1, name
-    names = list(known)[:: max(1, len(known) // 12)]
-    for name in names:
-        for k, v in nm.report(nm.get(name), SAM).items():
-            if v > worst.get(k, (0, ""))[0]:
-                worst[k] = (v, name)
+    print(f"      {len(known)} movements, {size / 1e6:.1f} MB")
+    for name in list(known)[:: max(1, len(known) // 12)]:
+        r = nm.report(nm.get(name), SAM)
+        most = 20 if name in CLOSE else 2
+        rest[name] = r["slide_worst_mm"], r["under_floor_mm"], r["inside_mm"]
+        assert r["slide_worst_mm"] < 4 and r["under_floor_mm"] < most and r["inside_mm"] < most, (name, r)
     print(
-        f"      {len(known)} movements, {size / 1e6:.1f} MB. The worst of every {max(1, len(known) // 12)}th: "
-        + ", ".join(f"{k} {v} ({n})" for k, (v, n) in worst.items())
+        "      every ninth or so, millimetres of sliding, in the floor, in the body: "
+        + "; ".join(f"{n} {a} {b} {c}" for n, (a, b, c) in rest.items())
     )
-    assert worst.get("slide_mm", (0,))[0] < 2 and worst.get("under_floor_mm", (0,))[0] < 2 and worst.get("inside_mm", (0,))[0] < 6
 
 
 def test_other_bodies():

@@ -454,7 +454,8 @@ class Puppet:
             from .apart import part_ways
 
             keep = {s: g.on * (1 - max((m for *_, m in g.near), key=np.max, default=0 * g.on)) for s, g in self.arms.items()}
-            R, hips = part_ways(b, R, hips, self.loop, legs=False, tie=tie, keep=keep)
+            near = {s: ramp(2 * w - 1) for s, w in keep.items()}  # on its way there a hand is still free
+            R, hips = part_ways(b, R, hips, self.loop, legs=False, tie=tie, keep=near)
             if misses := self.misses(R, hips, keep):
                 self.about["misses"] = misses
         roles = [r for r in ROLES if r in b.roles]

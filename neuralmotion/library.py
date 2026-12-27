@@ -79,14 +79,17 @@ def like(name):
 
 def get(name, character=None, **options):
     """a ready movement. With a character, or with options of its rule such as seat= or touch=, it is made anew for that body, which takes
-    a few seconds. A hand may then miss its target by some centimetres, because arms are kept out of the body. The file alone fits other
-    bodies about as well as movements usually do"""
-    from .rules import make
-
+    some seconds. If a hand cannot be at its place while the arm stays out of the body, about["misses"] says by how many metres. The file
+    alone fits other bodies about as well as movements usually do"""
     own = like(name)
     if own is None:
         raise KeyError(f"there is no movement {name!r}; `python -m neuralmotion list` shows them")
-    m = Motion.load(library()[own]) if character is None and not options else make(own, character, **options)
+    if character is None and not options:
+        m = Motion.load(library()[own])
+    else:
+        from .rules import make
+
+        m = make(own, character, **options)
     if own != name:
         m.name, m.about["instead_of"] = own, name
     return m

@@ -75,11 +75,9 @@ def loop(motion, least=0.8, most=None, start=None, end=None):
 def seam(motion):
     """how much more jolt there is at the seam than in the rest of the loop: up to about 1 nobody sees it"""
     M = matrices(motion.turns)
-    go = np.asarray([*motion.about.get("travel", (0, 0))], float)
     n = len(M)
     k = np.arange(-2, n + 2)
-    R = M[k % n]
-    h = motion.hips[k % n] + (k // n)[:, None] * np.array([go[0], 0, go[1]])
+    R, h = M[k % n], motion.hips[k % n]
     v = vectors(back(R[:-1]) @ R[1:])
     v = np.einsum("nbij,nbj->nbi", R[:-1], v)
     jolt = np.linalg.norm(np.diff(v, axis=0), axis=-1).max(1) + 4 * np.linalg.norm(np.diff(h, 2, axis=0), axis=-1)

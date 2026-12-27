@@ -223,9 +223,7 @@ def above_floor(body, R, hips, loop=False):
 
 
 # ---- everything ----
-def clean(
-    motion, character=None, loop=None, calmer=1.0, feet=True, limit=True, apart=True, room=ROOM, level=True, touches=None, on=None
-):
+def clean(motion, character=None, loop=None, calmer=1.0, feet=True, limit=True, apart=True, room=ROOM, level=True, touches=None, on=None):
     """a movement, repaired for this character (the example character if none is given)
 
     loop      True: the best stretch for a loop is looked for and closed, see loops.py

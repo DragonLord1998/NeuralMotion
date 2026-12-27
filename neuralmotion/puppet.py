@@ -37,11 +37,14 @@ class Arm:
 
     def __init__(self, n):
         self.v = np.tile([0.13, -0.955, 0.06], (n, 1))
-        self.swivel, self.twist, self.flex, self.wide = (np.zeros(n) for _ in range(4))  # elbow outwards; palm to the front; hand to the palm, to the thumb
+        self.swivel, self.twist, self.flex, self.wide = (
+            np.zeros(n) for _ in range(4)
+        )  # elbow outwards; palm to the front; hand to the palm, to the thumb
         self.grip = np.full(n, RELAXED)
         self.goal, self.on = np.zeros((n, 3)), np.zeros(n)  # a place in the room for the palm, and how much it counts
         self.way, self.up, self.held = np.tile(Z, (n, 1)), np.tile(UP, (n, 1)), np.zeros(n)  # where the fingers and the back of the hand point
         self.lap = np.zeros(n)  # rests on the thigh
+        self.elbow = np.zeros((n, 3))  # where the elbow points, as the chest sees it: outwards, up, ahead. 0: where it falls by itself
 
 
 class Leg:
@@ -52,6 +55,7 @@ class Leg:
         self.point = np.full(n, 0.35)  # how far a free foot is stretched
         self.knee = np.tile([0.10, 0.0, 1.0], (n, 1))  # which way the knee points: outwards, up, ahead
         self.load = np.full(n, 0.5)  # how much of the weight this foot carries
+        self.room = None  # the way the foot looks in the room, if it does not simply go along with the hips
 
 
 class Puppet:
@@ -69,6 +73,8 @@ class Puppet:
         self.balance = np.ones(n)
         self.rests = []  # (which part of the skin, how high what it lies on is, how much)
         self.still = 0.006 * self.size  # knees are never quite straight
+        self.gentle = 2.0  # pictures over which the hips come down when a leg would be too short
+        self.up = {s: np.zeros(n) for s in SIDES}  # what a foot is lifted so that it lies on the floor, not in it
         self.parts, self.about = {}, {}
         for s in SIDES:
             self.legs[s].yaw[:] = 0.10
@@ -104,7 +110,9 @@ class Puppet:
         """the same for left and right: both('arms.v', ...)"""
         kind, what = part.split(".")
         for s in SIDES:
-            getattr(self, kind)[s].__dict__[what] = np.broadcast_to(value, getattr(self.legs[s] if kind == "legs" else self.arms[s], what).shape).copy()
+            getattr(self, kind)[s].__dict__[what] = np.broadcast_to(
+                value, getattr(self.legs[s] if kind == "legs" else self.arms[s], what).shape
+            ).copy()
 
     # ---- the pose ----
     def solve(self, rounds=5):
@@ -121,6 +129,10 @@ class Puppet:
             spot = (under["l"] * a[:, None] + under["r"] * c[:, None]) / (a + c)[:, None]
             off = (spot - middle_of_weight(b, P)) * [1, 0, 1]
             self.shift += soft(off, 2.0, self.loop) * self.balance[:, None]
+            for s in SIDES:
+                low = b.under(s, R, P) - self.legs[s].at[:, 1]
+                stands = 1 - ramp(self.legs[s].at[:, 1] / (0.02 * self.size))
+                self.up[s] -= np.where(low < 0, low, low * stands) * (1 - self.legs[s].free)
             for part, high, much in self.rests:
                 self.shift[:, 1] += (high - b.lowest(self.skin_of(part), R, P)) * much
         return R, hips
@@ -186,15 +198,12 @@ class Puppet:
         """where the ankle is when the foot stands as it should"""
         b, g, foot = self.body, self.legs[s], self.body.feet[s]
         home = (b.at(f"foot_{s}") + foot["ball"]) * [1, 0, 1]
-        M = self.F @ yaw(g.yaw * WAY[s]) if not hasattr(g, "room") else yaw(g.room + g.yaw * WAY[s])
+        M = self.F @ yaw(g.yaw * WAY[s]) if g.room is None else yaw(g.room + g.yaw * WAY[s])
         T = M @ turned(g.pitch[:, None] * X)
         ball, heel = foot["ball"], foot["heel"]
         pivot = np.where((g.pitch > 0)[:, None], ball, heel)  # rolls over the ball, or stands on the heel
-        low = home + g.at + np.einsum("nab,nb->na", M, pivot - ball)
+        low = home + g.at + UP * self.up[s][:, None] + np.einsum("nab,nb->na", M, pivot - ball)
         return low - np.einsum("nab,nb->na", T, pivot), T, M
-
-    def legs_long(self, s):
-        return self.body.leg(s)
 
     def dip(self, R, hips):
         """how much lower the hips have to be so that both feet reach their places"""
@@ -208,8 +217,8 @@ class Puppet:
             need = np.maximum(need, high * (1 - self.legs[s].free))
         if not need.any():
             return need
-        w = 2.0  # a little before it is needed, so that it comes gently
-        return soft(maximum_filter1d(need, int(6 * w) | 1, mode="wrap" if self.loop else "nearest"), w, self.loop)
+        w = self.gentle  # a little before it is needed
+        return soft(maximum_filter1d(need, int(4 * w) | 1, mode="wrap" if self.loop else "nearest"), w, self.loop)
 
     def leg(self, s, R, P, A):
         b, g, c = self.body, self.legs[s], self.body.roles
@@ -219,6 +228,8 @@ class Puppet:
         w = g.free[:, None]
         goal = stands * (1 - w) + (P[:, a] + np.einsum("nab,nb->na", A, g.v * side) * L) * w
         pole = np.einsum("nab,nb->na", A, unit(g.knee * side))
+        if g.room is not None:  # turning round: the knee follows the foot, the hip does most of it
+            pole = 0.3 * pole + 0.7 * np.einsum("nab,nb->na", yaw(g.room), unit(g.knee * side))
         K, E = limbs.bend(P[:, a], P[:, k], P[:, e], goal, 0.9985, pole)
         rest = frame(-Y, Z).T
         d = unit(E - P[:, a])
@@ -229,7 +240,7 @@ class Puppet:
         b.turn(R, e, between(T, loose, g.free) @ back(R[:, e]))
         if f"toes_{s}" in c:  # they stay on the floor when the heel comes up
             air = np.maximum(ramp(g.at[:, 1] / (0.05 * self.size)), g.free)
-            flat = M @ turned((np.minimum(g.pitch, 0) + np.maximum(g.pitch, 0) * 0.15)[:, None] * X)
+            flat = M @ turned(np.minimum(g.pitch, 0)[:, None] * X)
             b.turn(R, c[f"toes_{s}"], between(flat, R[:, e], air) @ back(R[:, c[f"toes_{s}"]]))
 
     # ---- arms ----
@@ -278,7 +289,7 @@ class Puppet:
             u = unit(np.einsum("nba,nb->na", C, W - S))
             pole = np.einsum("nab,nb->na", arc(np.broadcast_to(-Y, u.shape), u), np.broadcast_to(-Z, u.shape))
             pole = np.einsum("nab,nb->na", turned(u * (way * g.swivel)[:, None]), pole)
-            pole = np.einsum("nab,nb->na", C, pole)
+            pole = np.einsum("nab,nb->na", C, pole + 4 * g.elbow * side)
             E, Q = limbs.bend(S, P[:, j[1]], P[:, j[2]], W, 0.997, pole)
             d = unit(Q - S)
             pole = unit(pole - d * (pole * d).sum(-1, keepdims=True))
@@ -320,6 +331,19 @@ class Puppet:
                 b.turn(R, c[f"{f}_{k}_{s}"], own @ back(R[:, c[f"{f}_{k}_{s}"]]))
 
     # ---- the movement ----
+    def standing(self):
+        """when heel and ball of each foot stand still on the floor, for the notes of the movement"""
+        from .clean import note
+
+        out = {}
+        drift = np.array([*self.about.get("travel", (0, 0))]) * self.body.tall / (self.n / self.fps)
+        for s in SIDES:
+            g = self.legs[s]
+            v = np.gradient(g.at, axis=0) * self.fps + [drift[0], 0, drift[1]]
+            low = (g.at[:, 1] < 0.0015) & (g.free < 0.01) & (np.linalg.norm(v, axis=1) < 0.03)
+            out[s] = np.stack((low & (g.pitch < 0.03), low & (g.pitch > -0.03)), 1)
+        return note(out, self.loop)
+
     def motion(self, clear=True):
         """the movement in the format of the series. clear: hands and arms are kept out of the body"""
         b = self.body
@@ -330,6 +354,7 @@ class Puppet:
             R, hips = part_ways(b, R, hips, self.loop, legs=False)
         roles = [r for r in ROLES if r in b.roles]
         q = quats(R[:, [b.roles[r] for r in roles]])
+        self.about["feet"] = self.standing()
         parts = {k: [int(round(x * self.fps)) for x in v] for k, v in self.parts.items()}
         return Motion(roles, q, hips / b.tall, self.fps, self.loop, self.name, parts, dict(self.about))
 

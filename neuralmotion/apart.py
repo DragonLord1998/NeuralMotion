@@ -95,7 +95,8 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=18, tie=No
             x[i] += (x[tie[0]] - x[tie[1]]) * (f if x.ndim == 1 else f[:, None])
 
     for turn_ in range(rounds):
-        some |= turn_ >= last - 6
+        if turn_ >= last - 6 and not some.all():
+            some[:], before, idle = True, np.inf, 0  # with more pictures there is more to do
         if turn_ >= last:
             break
         worst, deep = 0.0, 0.0

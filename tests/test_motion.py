@@ -262,7 +262,8 @@ def test_ardy_file():
 
 # ---- the library, other bodies, the command line ----
 # limbs lie on or against the body there, or fingers on the floor; these are known to go in up to 2 cm
-CLOSE = "floor_sit floor_calm bath_lie yoga_tree shower_soap hair_brush face_wash low_wipe".split()
+CLOSE = """floor_sit floor_calm bath_lie yoga_tree shower_soap hair_brush face_wash low_wipe sofa_phone hands_wash clap sink_wash ukulele_play
+    sofa_read desk_think wardrobe_open""".split()
 
 
 def test_library():
@@ -283,6 +284,62 @@ def test_library():
         "      every ninth or so, millimetres of sliding, in the floor, in the body: "
         + "; ".join(f"{n} {a} {b} {c}" for n, (a, b, c) in rest.items())
     )
+
+
+# hands that cannot be where they are wanted while the arm stays out of the body: up to how many millimetres they miss, and why
+MISS = {}
+
+
+def held(body, m, name, **options):
+    """{side: how far the palm is from where the rule wants it, in mm, at the pictures at which it does something to a thing of the room}"""
+    f, _, usual = nm.rules.MADE[name]
+    p, out = f(body, round(m.fps), **{**usual, **options}), {}
+    if any((a.on * (a.goal[:, 1] < 0.3)).any() for a in p.arms.values()):
+        p.solve()  # a hand on the floor lies on its skin, however thick that is; only then its goal is known
+    R, hips = body.open(m)
+    P = body.places(R, hips)
+    for s, a in p.arms.items():
+        h = body.roles[f"hand_{s}"]
+        on = (a.on > 0.98) & (a.lap < 0.01) & (np.max([np.broadcast_to(w, p.n) for *_, w in a.near], 0) < 0.02 if a.near else True)
+        if on.sum() > 1:
+            out[s] = 1000 * np.linalg.norm(P[:, h] + R[:, h] @ body.palm(s) - a.goal, axis=1)[on]
+    return out
+
+
+def test_hands_stay_at_their_place():
+    """a hand that opens, wipes or holds something is there, although the arms are kept out of the body: in every picture of all movements"""
+    nm.rules.every()
+    worst, middle = [], []
+    for name, path in nm.library().items():
+        m = Motion.load(path)
+        for s, off in held(SAM, m, name).items():
+            worst.append((round(float(off.max()), 1), name, s))
+            middle.append(np.median(off))
+            most = MISS.get(name, (20, ""))[0]
+            assert off.max() < most, (name, s, off.max(), "mm")
+        for t in m.about.get("touch", ()):  # what the notes say is so
+            R, hips = SAM.open(m)
+            k, h = round(t["start"] * m.fps), SAM.roles[f"hand_{t['hand']}"]
+            palm = SAM.places(R, hips)[k, h] + R[k, h] @ SAM.palm(t["hand"])
+            off = 1000 * np.linalg.norm(palm - t["palm"])
+            assert off < MISS.get(name, (20, ""))[0], (name, t, off)
+    print(
+        f"      {len(worst)} hands of {len({n for _, n, _ in worst})} movements: usually {np.median(middle):.1f} mm off, at worst {sorted(worst)[-5:]}"
+    )
+
+
+def test_hands_reach_other_places():
+    """another lamp, another drawer, another body: the hand gets there too, and what it misses is said"""
+    alex = Body(figure.load("alex"))
+    for name, touch in (("lamp_touch", (0.0, 1.1, 0.38)), ("drawer_open", (-0.2, 0.8, 0.42))):
+        for who, body in (("Sam", SAM), ("Alex", alex)):
+            m = nm.get(name, body, touch=touch)
+            off, said = held(body, m, name, touch=touch), m.about.get("misses", {})
+            print(
+                f"      {name} at {touch}, {who}: {', '.join(f'{s} {v.max():.0f} mm' for s, v in off.items())} off; inside {nm.report(m, body)['inside_mm']} mm"
+            )
+            for s, v in off.items():
+                assert v.max() < 20 or said.get(f"hand_{s}", 0) > 0.9 * v.max() / 1000, (name, who, v.max(), said)
 
 
 # here feet strike the floor and arms swing: (feet and shins, everything else), in g. Elsewhere nobody is in a hurry

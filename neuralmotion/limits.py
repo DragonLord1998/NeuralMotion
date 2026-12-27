@@ -3,12 +3,14 @@ each is kept in its range. The figures are the usual ranges of anatomy books for
 at a doctor's."""
 
 import numpy as np
+from scipy.spatial.transform import Rotation
 
-from .body import SIDES, WAY, Body
-from .turns import back, matrices, quats, soft, turned, vectors
+from .body import SIDES, Body
+from .turns import back, quats, soft, turned, vectors
 
 X, Y, Z = np.eye(3)
 D = np.pi / 180
+HIP = np.zeros(3)  # taken apart in the order of the anatomy books: forwards, sideways, round itself
 
 # role: the axis of the bone, then for x, y, z the lowest and the highest angle in degrees. On the axis of the bone it is the turn round
 # itself, on the others the swing. For the left side; the right one is its mirror picture. x: forwards, y: to the left, z: to the right
@@ -21,7 +23,7 @@ RANGE = {
     "upper_arm": (X, (-110, 110), (-140, 65), (-125, 100)),
     "forearm": (X, (-100, 100), (-155, 4), (-12, 12)),
     "hand": (X, (-60, 60), (-30, 40), (-85, 75)),
-    "thigh": (-Y, (-140, 35), (-50, 60), (-35, 65)),
+    "thigh": (HIP, (-140, 35), (-50, 65), (-35, 65)),
     "shin": (-Y, (-4, 158), (-25, 25), (-10, 10)),
     "foot": (-Y, (-35, 60), (-35, 35), (-25, 25)),
     "toes": (Z, (-70, 45), (-15, 15), (-15, 15)),
@@ -41,6 +43,9 @@ def table(role):
 
 def apart(own, axis):
     """angles of a joint: swing on the two axes across the bone, and the turn round the bone on the third"""
+    if not axis.any():
+        x, z, y = np.moveaxis(Rotation.from_matrix(own.reshape(-1, 3, 3)).as_euler("XZY"), 1, 0)
+        return np.stack((x, y, z), 1).reshape(*own.shape[:-2], 3)
     q = quats(own)
     along = q[..., :3] @ axis
     n = np.sqrt(along**2 + q[..., 3] ** 2)
@@ -52,6 +57,8 @@ def apart(own, axis):
 
 
 def together(angles, axis):
+    if not axis.any():
+        return Rotation.from_euler("XZY", angles.reshape(-1, 3)[:, [0, 2, 1]]).as_matrix().reshape(*angles.shape[:-1], 3, 3)
     t = angles @ axis
     return turned(angles - t[..., None] * axis) @ turned(t[..., None] * axis)
 
@@ -100,6 +107,3 @@ def limit(body, R, loop=False):
         new = np.clip(new, low, high)
         body.turn(R, j, R[:, up] @ together(new, axis) @ back(R[:, j]))
     return R
-
-
-__all__ = ["RANGE", "WAY", "angles", "limit", "matrices", "over"]

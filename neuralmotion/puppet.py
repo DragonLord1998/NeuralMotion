@@ -11,9 +11,11 @@ from scipy.ndimage import maximum_filter1d
 
 from . import limbs
 from .body import ARM, LEG, SIDES, WAY, Body
+from .limits import apart, table, together
 from .turns import UP, arc, back, between, frame, heading, quats, ramp, soft, turned, unit, vectors, yaw
 
 X, Y, Z = np.eye(3)
+D = np.pi / 180
 FINGERS = ("thumb", "index", "middle", "ring", "little")
 ROLES = [
     *("hips", "spine", "chest", "neck", "head"),
@@ -42,8 +44,10 @@ class Arm:
         )  # elbow outwards; palm to the front; hand to the palm, to the thumb
         self.grip = np.full(n, RELAXED)
         self.goal, self.on = np.zeros((n, 3)), np.zeros(n)  # a place in the room for the palm, and how much it counts
+        self.near = []  # the same, but on the body itself: (role, place as this bone sees it, how much)
         self.way, self.up, self.held = np.tile(Z, (n, 1)), np.tile(UP, (n, 1)), np.zeros(n)  # where the fingers and the back of the hand point
         self.lap = np.zeros(n)  # rests on the thigh
+        self.heavy = 0.0  # 1: hangs straight down however the trunk leans
         self.elbow = np.zeros((n, 3))  # where the elbow points, as the chest sees it: outwards, up, ahead. 0: where it falls by itself
 
 
@@ -55,6 +59,7 @@ class Leg:
         self.point = np.full(n, 0.35)  # how far a free foot is stretched
         self.knee = np.tile([0.10, 0.0, 1.0], (n, 1))  # which way the knee points: outwards, up, ahead
         self.load = np.full(n, 0.5)  # how much of the weight this foot carries
+        self.least = np.zeros(n)  # how high the ankle of a free leg is at least
         self.room = None  # the way the foot looks in the room, if it does not simply go along with the hips
 
 
@@ -68,9 +73,11 @@ class Puppet:
         self.hips = np.zeros((n, 3))
         self.face = np.zeros(n)  # which way it looks, may go round as often as it likes
         self.pelvis, self.trunk, self.head = (np.zeros((n, 3)) for _ in range(3))
+        self.roll = np.zeros(n)  # round its own long axis, to the left: for people who lie
         self.eyes, self.looks = np.tile([0, 1.5, 3.0], (n, 1)), np.zeros(n)  # a place in the room to look at, and how much
         self.arms, self.legs = {s: Arm(n) for s in SIDES}, {s: Leg(n) for s in SIDES}
         self.balance = np.ones(n)
+        self.leans = True  # the trunk bends towards what is too far away for the arms
         self.rests = []  # (which part of the skin, how high what it lies on is, how much)
         self.still = 0.006 * self.size  # knees are never quite straight
         self.gentle = 2.0  # pictures over which the hips come down when a leg would be too short
@@ -156,7 +163,7 @@ class Puppet:
         R = np.tile(np.eye(3), (n, len(b.parent), 1, 1))
         F = yaw(self.face)
         self.F = F
-        A = F @ turned(self.pelvis)
+        A = F @ turned(self.pelvis) @ yaw(self.roll)
         spine, C = A @ turned(self.trunk * 0.45), A @ turned(self.trunk)
         for role, M in (("hips", A), ("spine", spine), ("chest", C)):
             b.turn(R, c[role], M @ back(R[:, c[role]]))
@@ -168,8 +175,9 @@ class Puppet:
         for s in SIDES:
             self.leg(s, R, P, A)
         P = b.places(R, hips)
-        goals = {f"hand_{s}": (self.arms[s].goal, self.arms[s].on) for s in SIDES if self.arms[s].on.any()}
-        if goals:  # what is too far away for the arms
+        far = {s: self.arms[s].on * (1 - max((m for *_, m in self.arms[s].near), key=np.max, default=np.zeros(n))) for s in SIDES}
+        goals = {f"hand_{s}": (self.arms[s].goal, far[s]) for s in SIDES if far[s].any()}
+        if goals and self.leans:
             legs = [j for s in SIDES for j in b.below[c[f"thigh_{s}"]]]
             keep = R[:, legs].copy()
             R = limbs.lean_over(b, R, hips, P, goals, 1.2)
@@ -215,6 +223,8 @@ class Puppet:
             most = 0.9975 * b.leg(s)
             high = H[:, 1] - A[:, 1] - np.sqrt(np.maximum(most**2 - (d * d).sum(1), 0.04 * most**2))
             need = np.maximum(need, high * (1 - self.legs[s].free))
+        for *_, much in self.rests:  # who sits does not come down: short legs dangle
+            need = need * (1 - much)
         if not need.any():
             return need
         w = self.gentle  # a little before it is needed
@@ -227,7 +237,9 @@ class Puppet:
         stands, T, M = self.ankle(s)
         w = g.free[:, None]
         goal = stands * (1 - w) + (P[:, a] + np.einsum("nab,nb->na", A, g.v * side) * L) * w
-        pole = np.einsum("nab,nb->na", A, unit(g.knee * side))
+        goal[:, 1] = np.where(g.least > 0, np.maximum(goal[:, 1], g.least), goal[:, 1])
+        own = unit(np.einsum("nba,nb->na", A, goal - P[:, a]))  # the knee goes along when the leg swings forwards or up
+        pole = np.einsum("nab,nb->na", A, np.einsum("nab,nb->na", arc(np.broadcast_to(-Y, own.shape), own), unit(g.knee * side)))
         if g.room is not None:  # turning round: the knee follows the foot, the hip does most of it
             pole = 0.3 * pole + 0.7 * np.einsum("nab,nb->na", yaw(g.room), unit(g.knee * side))
         K, E = limbs.bend(P[:, a], P[:, k], P[:, e], goal, 0.9985, pole)
@@ -263,13 +275,24 @@ class Puppet:
         j = [c[f"{r}_{s}"] for r in ARM]
         goal, on = g.goal, g.on
         up, along, held = g.up, g.way, g.held
+        for role, off, much in g.near:
+            q = c[role]
+            at = P[:, q] + np.einsum("nab,nb->na", R[:, q], np.broadcast_to(np.asarray(off, float), (n, 3)))
+            f = (much / np.maximum(np.maximum(on, much), 1e-9))[:, None]
+            goal, on = goal * (1 - f) + at * f, np.maximum(on, much)
         if g.lap.any():
             at, d, top = self.thigh_top(s, R, P)
-            f = (g.lap / np.maximum(np.maximum(on, g.lap), 1e-9))[:, None]
-            goal, on = goal * (1 - f) + at * f, np.maximum(on, g.lap)
-            up, held = up * (1 - f) + top * f, np.maximum(held, g.lap)
-            along = along * (1 - f) + unit(d - 0.25 * way * np.einsum("nab,b->na", C, X)) * f
+            f = (g.lap / np.maximum(on + g.lap, 1e-9))[:, None]
+            goal, on = goal * (1 - f) + at * f, np.minimum(on + g.lap, 1)
+            f = (g.lap / np.maximum(held + g.lap, 1e-9))[:, None]
+            across = unit(d - 0.25 * way * np.einsum("nab,b->na", C, X))
+            up = np.einsum("nab,nb->na", self.F, up) * (1 - f) + top * f
+            along = np.einsum("nab,nb->na", self.F, along) * (1 - f) + across * f
+            held = np.minimum(held + g.lap, 1)
         free = np.einsum("nab,nb->na", C, g.v * side) * L
+        if np.any(g.heavy):
+            falls = g.heavy * np.clip(-unit(g.v)[:, 1:2] * 1.15, 0, 1)
+            free = free + (np.einsum("nab,nb->na", self.F, g.v * side) * L - free) * falls
         palm = np.einsum("nab,b->na", C, b.palm(s))
         H = None
         for _ in range(3 if on.any() else 1):
@@ -299,14 +322,15 @@ class Puppet:
             own = turned((-way * g.twist)[:, None] * line) @ turned((-way * g.wide)[:, None] * Y) @ turned((-way * g.flex)[:, None] * Z)
             H = fore @ own
             if held.any():  # the hand is held in a certain way
-                fingers = np.einsum("nab,nb->na", self.F, along)
-                top = np.einsum("nab,nb->na", self.F, up) if not g.lap.any() else up
-                fingers = along if g.lap.any() else fingers
-                x = unit(fingers)
+                top = up if g.lap.any() else np.einsum("nab,nb->na", self.F, up)
+                x = unit(along if g.lap.any() else np.einsum("nab,nb->na", self.F, along))
                 y = unit(top - x * (top * x).sum(-1, keepdims=True))
                 H = between(H, np.stack((way * x, y, np.cross(way * x, y)), -1), held)
             v = vectors(back(fore) @ H)
-            fore = fore @ turned((v @ line)[:, None] * line * 0.55)  # the forearm turns with the hand
+            t = np.clip((v @ line) * 0.6, -1.5, 1.5)
+            fore = fore @ turned(t[:, None] * line)  # the forearm turns with the hand
+            axis, low, high = table(f"hand_{s}")
+            H = fore @ together(np.clip(apart(back(fore) @ H, axis), low + 2 * D, high - 2 * D), axis)  # and a wrist only goes so far
             palm = np.einsum("nab,b->na", H, b.palm(s))
         for k, M in zip(j, (upper, fore, H)):
             b.turn(R, k, M @ back(R[:, k]))

@@ -181,6 +181,13 @@ class Body:
             return (self.at(f"middle_1_{s}") - hand) * 0.75 + np.array([0, -0.012, 0])
         return np.array([WAY[s] * 0.075 * self.tall, -0.012, 0])
 
+    def mouth(self):
+        """from the joint of the head"""
+        x, h, tall = self.c.points[self.on("head")], self.at("head"), self.c.height
+        y = -0.012 * tall
+        near = x[(np.abs(x[:, 1] - h[1] - y) < 0.012 * tall) & (np.abs(x[:, 0]) < 0.02 * tall), 2]
+        return np.array([0, y, near.max() - h[2] if len(near) else 0.06 * tall])
+
     def arm(self, s):
         return self.long(f"upper_arm_{s}", f"forearm_{s}") + self.long(f"forearm_{s}", f"hand_{s}")
 

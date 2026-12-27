@@ -30,6 +30,7 @@ def rule(name, label, **options):
 
 def make(name, character=None, fps=30, **options):
     """a movement of the list MADE for this character (the example character if none is given)"""
+    from . import lying, seats, things  # noqa: F401 (they add their own to the list)
     from .figure import load
 
     if name not in MADE:
@@ -226,7 +227,7 @@ def turn(body, fps, angle=90.0):
 def stands(body, fps, seconds, loop=False, much=1.0):
     p = Puppet(body, seconds, fps, loop)
     for s in SIDES:
-        p.arms[s].v = hang(body, 0.06 + 0 * p.t, 0.26, 0.13)
+        p.arms[s].v, p.arms[s].heavy = hang(body, 0.06 + 0 * p.t, 0.26, 0.13), 0.9
     p.alive(much, max(1, round(seconds / 4)))
     return p
 
@@ -317,7 +318,7 @@ def bow(body, fps, deep=0.95):
     p.head[:, 0] += 0.22 * deep * w
     for s in SIDES:
         a = p.arms[s]
-        a.v = a.v + (hang(body, 0.55 * deep * w, 0.22, 0.10) - a.v) * w[:, None]
+        a.v = a.v + (hang(body, 0.10 * deep * w, 0.22, 0.10) - a.v) * w[:, None]
     return p
 
 
@@ -346,7 +347,7 @@ def stretch_down(body, fps):
     p.head[:, 0] += 0.30 * w
     for s in SIDES:
         a = p.arms[s]
-        a.v = a.v + (hang(body, 1.75 * w, 0.10, 0.05) - a.v) * w[:, None]
+        a.v = a.v + (hang(body, 0.06 * w, 0.10, 0.05) - a.v) * w[:, None]
         a.grip = RELAXED * (1 - 0.8 * w)
     return p
 
@@ -363,7 +364,7 @@ def squat(body, fps, seconds=2.8, deep=0.46):
     for s in SIDES:
         g, a = p.legs[s], p.arms[s]
         g.at[:, 0], g.yaw[:], g.knee[:] = WAY[s] * 0.075 * p.size, 0.34, [0.42, 0.0, 1.0]
-        a.v = hang(body, 0.06 + 1.42 * w, 0.24 - 0.14 * w, 0.13 - 0.05 * w)
+        a.v, a.heavy = hang(body, 0.06 + 1.42 * w, 0.24 - 0.14 * w, 0.13 - 0.05 * w), 0.0
         a.grip = RELAXED * (1 - 0.6 * w)
     return p
 

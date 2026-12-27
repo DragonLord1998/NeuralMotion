@@ -70,6 +70,7 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=14):
     joints = [k for k in dict.fromkeys(j for p in pairs for j in p[2:4] if j)]
     turn = {k: np.zeros((len(R), 3)) for k in joints}
     busy = {p[:2]: None for p in pairs}
+    some = np.arange(len(R)) % 3 == 0 if len(R) > 40 else np.ones(len(R), bool)  # at first every third picture is enough
     for _ in range(rounds):
         worst = 0.0
         R = start.copy()
@@ -81,7 +82,7 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=14):
             on = busy[moving, still]
             if on is not None and not on.any():
                 continue
-            far, at, way = gap(body, moving, still, R, P, on)
+            far, at, way = gap(body, moving, still, R, P, some if on is None else on & some)
             busy[moving, still] = maximum_filter1d((far < space + 0.04).astype(int), 13, mode="wrap" if loop else "nearest") > 0
             need = np.clip(space + 0.001 - far, 0, 0.06)
             worst = max(worst, float(need.max()))
@@ -93,7 +94,9 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=14):
                 by = axis * (need / (2 if second else 1) / np.maximum((axis * axis).sum(1), 0.012))[:, None]
                 turn[joint] += eased(by, loop)
         if worst < 0.0015:
-            break
+            if some.all():
+                break
+            some[:] = True
     return R, hips
 
 

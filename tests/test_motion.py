@@ -342,6 +342,26 @@ def test_hands_reach_other_places():
                 assert v.max() < 20 or said.get(f"hand_{s}", 0) > 0.9 * v.max() / 1000, (name, who, v.max(), said)
 
 
+def test_good_enough():
+    """before a thing that is close to the chest there is room for the arms, also with a full chest; and what is not good is said, with the reason"""
+    alex = Body(figure.load("alex"))
+    for name, touch in (("drawer_open", (-0.12, 0.76, 0.43)), ("lamp_touch", (0.0, 1.0, 0.34))):
+        m = nm.get(name, alex, touch=touch)
+        found = nm.faults(m, alex)
+        print(f"      {name} at {touch}, Alex: {nm.check.words(found) or 'good'}; inside {nm.report(m, alex)['inside_mm']} mm")
+        assert not found
+    m = nm.get("drawer_open")
+    place = np.array(m.about["touch"][0]["at"])
+    assert not nm.faults(m, SAM) and not nm.faults(m, SAM, dict(touch=place + [0.1, 0, 0.2]))  # for that, one stands elsewhere
+    found = nm.faults(m, SAM, dict(touch=place + [0, 0.1, 0]))  # but nobody grows
+    assert set(found) == {"hand"} and nm.check.worst(found) >= 5
+    turns, k = m.turns.copy(), m.bones.index("upper_arm_r")
+    turns[:, k] = quats(turn([0, 0, 1], np.radians(35)) @ matrices(turns[:, k]))
+    found = nm.faults(Motion(m.bones, turns, m.hips, m.fps, m.loop, m.name, m.parts, m.about), SAM)
+    print(f"      with an upper arm turned inwards by 35 degrees: {nm.check.words(found)}")
+    assert {"arm", "hand"} <= set(found)
+
+
 # here feet strike the floor and arms swing: (feet and shins, everything else), in g. Elsewhere nobody is in a hurry
 LIVELY = dict(jump=(11, 10), jump_joy=(11, 10), jog=(11, 5), walk_brisk=(10, 6), walk=(8, 4), jumping_jack=(5, 5), exercise_jog=(5, 4))
 QUIET = 4, 4

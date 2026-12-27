@@ -14,7 +14,7 @@ from .turns import back, between, soft, turned, unit
 
 ROOM = 0.005  # metres left between an arm and the body; clothes that are not part of the skin need more
 NEAR = 0.015  # metres a hand that has something to do may give way
-DEEP = 0.16  # a point further behind the skin than this is not inside, it is on the other side of the body
+DEEP = 0.10  # a point further behind the skin than this is not inside, it is on the other side of the body, or beside the shoulder
 
 
 def parts(body):
@@ -67,7 +67,7 @@ def gap(body, moving, still, R, P, on=None, blocks=48):
     return far, at, way
 
 
-def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=18, tie=None, keep=None):
+def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=26, tie=None, keep=None):
     """the same turns, with arms (and legs) clear of the body and of each other. Pictures where nothing touches stay as they are.
     tie: (a, b, wide) of an inner loop, whose picture b is equal to a and has to remain so
     keep: {"l": n numbers, 0 to 1} how much a hand has to stay where it is. Then the elbow gives way, and if that is not enough, the trunk"""
@@ -170,10 +170,10 @@ def put_back(body, R, hips, s, start, was, much, elbow):
     return np.maximum(np.maximum(low - own, own - high), 0).max(1)
 
 
-def eased(by, loop, wide=2.5):
+def eased(by, loop, wide=4.0):
     """a push that begins before it is needed and ends after it, but is never weaker where it counts"""
     size = np.linalg.norm(by, axis=1)
-    most = maximum_filter1d(size, 5, mode="wrap" if loop else "nearest")
+    most = maximum_filter1d(size, 9, mode="wrap" if loop else "nearest")
     way = soft(by, wide, loop)
     push = unit(way) * np.maximum(soft(most, wide, loop), 0)[:, None] * (np.linalg.norm(way, axis=1) > 1e-9)[:, None]
     return soft(push, 1.5, loop)  # its direction may turn round from one picture to the next

@@ -373,6 +373,12 @@ def jolts(motion, character=None, rate=30, flesh=0.06):
     return dict(sorted(most.items(), key=lambda x: -x[1]))
 
 
+def under_floor(body, R, P):
+    """how deep trunk, arms or soles are in the floor at worst, in metres"""
+    parts(body)
+    return max(0.0, *(-float(body.lowest(k, R, P).min()) for k in ("core", "lower_l", "lower_r", "sole_l", "sole_r") if k in body.parts))
+
+
 def report(motion, character=None, on=None):
     """everything that can be wrong, in numbers"""
     from . import loops
@@ -381,14 +387,12 @@ def report(motion, character=None, on=None):
     body = default(character)
     R, hips = body.open(motion)
     P = body.places(R, hips)
-    parts(body)
-    under = min(float(body.lowest(k, R, P).min()) for k in ("core", "lower_l", "lower_r", *(f"sole_{s}" for s in SIDES if f"sole_{s}" in body.parts)))
     slide = sliding(motion, body, on)
     v = np.linalg.norm(vectors(back(R[:-1]) @ R[1:]), axis=-1) * motion.fps
     return dict(
         slide_mm=round(slide["mean"], 1),
         slide_worst_mm=round(slide["worst"], 1),
-        under_floor_mm=round(max(-under, 0.0) * 1000, 1) + 0.0,
+        under_floor_mm=round(under_floor(body, R, P) * 1000, 1) + 0.0,
         inside_mm=round(max(float(d.max()) for d in depth(motion, body).values()) * 1000, 1),
         beyond_joints_deg=round(max(limits.over(motion, body).values(), default=0.0), 1),
         fastest_deg_s=round(float(np.degrees(v.max())), 0),

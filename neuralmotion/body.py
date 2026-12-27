@@ -126,6 +126,18 @@ class Body:
             j |= {k for k in range(len(self.parent)) if k not in named and self.above(k, named) in j}
         return np.flatnonzero(np.isin(self.main, list(j)))
 
+    def skin_of(self, part):
+        """the skin one sits or lies on: part is seat, ground, back or a role. Gives its name for `lowest`"""
+        if part not in self.parts:
+            y = self.c.points[:, 1]
+            if part in ("seat", "ground"):
+                i = self.on("hips", "spine", "thigh_l", "thigh_r")
+                i = i[y[i] > (0.93 if part == "seat" else 0.70) * self.at("thigh_l")[1]]  # on a seat the thighs further ahead slope down
+            else:
+                i = self.on(*(("hips", "spine", "chest") if part == "back" else (part,)))
+            self.part(part, i, 300)
+        return part
+
     def above(self, k, named):
         while k >= 0 and k not in named:
             k = self.parent[k]

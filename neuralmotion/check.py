@@ -1,0 +1,77 @@
+"""Whether a movement is good enough to be shown on a body, and if not, why.
+
+    faults(motion, character)      {} if it is good, else {"arm": (0.072, 0.02)}: how much it is, and how much it may be at most
+    words(faults)                  the same for people
+    worst(faults)                  one number to compare two movements: 0 is good, 2 is twice as much as may be
+
+What is made for a body and a place need not be good: a drawer can come out so far that there is no room for the arms. Then the ready
+movement may be the better one."""
+
+import numpy as np
+
+from .body import Body
+
+# metres, degrees, g
+LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, floor=0.01, joint=15.0, jolt=4.0)
+WORDS = dict(
+    hand="a hand is {} beside its place",
+    arm="an arm goes {} into the body",
+    leg="a leg goes {} into the other one",
+    seat="it sits {} beside the height of the seat",
+    foot="a foot slides {} in a step",
+    floor="it goes {} into the floor",
+    joint="a joint goes {} beyond its range",
+    jolt="the hardest jolt is {}",
+)
+QUICK = 12.0  # g, for walking and jumping, where feet strike the floor
+
+
+def faults(motion, character, wish=None, **limits):
+    """what is wrong with this movement on this body. wish: {"seat": (x, y, z), "touch": (x, y, z)}, where they really are, for a movement that
+    was made for other places: a person can stand elsewhere, but the height stays. limits: others than LIMITS, by their names"""
+    from .apart import depth
+    from .clean import jolts, sliding, under_floor
+    from .limits import over
+
+    body, about = character if isinstance(character, Body) else Body(character), motion.about
+    R, hips = body.open(motion)
+    P = body.places(R, hips)
+    deep = {k: float(v.max()) for k, v in depth(motion, body).items()}
+    legs = deep.pop("leg_l in leg_r")
+    # the rules say what a hand misses at worst; where it has to be when it begins can be seen
+    off = [v for k, v in about.get("misses", {}).items() if k.startswith("hand")]
+    for t in about.get("touch", ()):
+        k, j = min(round(t["start"] * motion.fps), len(R) - 1), body.roles[f"hand_{t['hand']}"]
+        if "palm" in t:
+            off.append(float(np.linalg.norm(P[k, j] + R[k, j] @ body.palm(t["hand"]) - t["palm"])))
+    seat, touch = ([np.subtract(wish[k], there)] if wish and k in wish and there else [] for k, there in places(about).items())
+    off += [np.linalg.norm(t - s) for t in touch for s in seat] or [abs(t[1]) for t in touch]
+    much = dict(
+        hand=float(max(off, default=0.0)),
+        arm=max(deep.values()),
+        leg=legs,
+        foot=sliding(motion, body)["worst"] / 1000,
+        floor=under_floor(body, R, P),
+        joint=max(over(motion, body).values(), default=0.0),
+        jolt=max(jolts(motion, body).values()),
+    )
+    if "seat" in about and "loop" in motion.parts:
+        k = slice(*motion.parts["loop"])
+        off = body.lowest(body.skin_of("seat" if about["seat"][1] > 0.2 else "ground"), R[k], P[k]) - about["seat"][1]
+        much["seat"] = float(np.abs(off).max()) + sum(abs(s[1]) for s in seat)
+    most = {**LIMITS, **({} if {"seat", "touch"} & set(about) else dict(jolt=QUICK)), **limits}
+    much = {k: round(v, 1 if k in ("joint", "jolt") else 3) for k, v in much.items()}
+    return {k: (v, most[k]) for k, v in much.items() if v > most[k]}
+
+
+def places(about):
+    return dict(seat=about.get("seat"), touch=next((t["at"] for t in about.get("touch", ())), None))
+
+
+def worst(found):
+    return max((v / most for v, most in found.values()), default=0.0)
+
+
+def words(found):
+    unit = lambda k, v: f"{v:g} degrees" if k == "joint" else f"{v:g} g" if k == "jolt" else f"{1000 * v:.0f} mm"
+    return "; ".join(f"{WORDS[k].format(unit(k, v))}, at most {unit(k, most)}" for k, (v, most) in found.items())

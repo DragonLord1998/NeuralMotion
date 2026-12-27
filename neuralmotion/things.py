@@ -8,7 +8,7 @@ import numpy as np
 from .body import SIDES, WAY
 from .puppet import Puppet
 from .rules import beside_hips, hang, rule, stands
-from .seats import hold, once, to_mouth, turn_of
+from .seats import hold, once, step, to_mouth, turn_of
 from .turns import ramp
 
 FORWARD, FLAT = (0, 0.05, 1), (0, 1, 0)
@@ -23,7 +23,8 @@ def low(p, touch, w):
     p.head[:, 0] -= 0.25 * deep / p.size * w
     for s in SIDES:
         p.legs[s].knee[:, 0] += 1.5 * min(deep, 0.5) * w
-        p.arms[s].v = p.arms[s].v + np.outer(deep * w, [0.45, 0.05, 0.35])  # a free arm hangs beside the knee, not between knee and chest
+        a = p.arms[s]  # a free arm hangs beside the knee, not between knee and chest, with its elbow out
+        a.v, a.elbow = a.v + np.outer(deep * w, [1.4, 0.05, 0.35]), a.elbow + np.outer(deep * w * (1 - a.on), [2.0, 0, 0])
 
 
 def looks_at(p, place, w):
@@ -37,7 +38,7 @@ def near_hand(touch):
 # ---- once ----
 @rule("door_open", "Open a door", touch=(-0.35, 1.02, 0.60), seconds=3.8, at=1.35, pull=(1.8, 2.45, (0.05, 0, -0.32)), press=(1.42, 1.75, -0.035))
 @rule("door_close", "Close a door", touch=(-0.35, 1.02, 0.60), seconds=3.4, at=1.0, pull=(1.1, 2.2, (0, 0, 0.10)), start=(0.05, 0, -0.30))
-@rule("door_slide", "Slide a door open", touch=(-0.15, 1.05, 0.41), seconds=3.6, at=1.25, pull=(1.4, 2.6, (-0.42, 0, 0)), way="bar")
+@rule("door_slide", "Slide a door open", touch=(-0.15, 1.05, 0.41), seconds=3.6, at=1.25, pull=(1.4, 2.6, (-0.42, 0, 0)), way="bar", aside=True)
 @rule(
     "window_open",
     "Open a window",
@@ -160,11 +161,13 @@ def handle(
     grip=0.68,
     both=False,
     inside=False,
+    aside=False,
 ):
     """a hand goes to a place, does something there, and comes back
 
     at      second at which it gets there; leave: at which it lets go
     pull    (from, to, (outwards, up, ahead)): the way it takes the thing along; again: seconds in which it brings it back
+    aside   the elbow is out to the side all the time
     start   how far from `touch` it takes hold; press: (from, to, how far down) for a handle that is pressed first"""
     p = stands(body, fps, seconds, much=0.6)
     touch = np.asarray(touch, float)
@@ -182,7 +185,7 @@ def handle(
         go[:, 2] -= 0.10 * (1 - p.key((0, 0.15, 0), (at, 1)))
         closed = grip * p.key((0, at - 0.25, 0.25), (at + 0.12, end - 0.05, 1), (end + 0.25, 0.25))
         hold(p, h, go, *(((0, 0.12, 1), (WAY[h], 0.1, 0)) if way == "bar" else (FORWARD, FLAT)), w, closed)
-        near = ramp((0.36 * p.size - go[:, 2]) / (0.12 * p.size)) * w  # close to the chest the elbow goes out, not through the ribs
+        near = w * (1 if aside else ramp((0.36 * p.size - go[:, 2]) / (0.12 * p.size)))  # close to the chest the elbow goes out, not through the ribs
         p.arms[h].elbow = p.arms[h].elbow + (np.array([0.95, -0.40, 0.0]) - p.arms[h].elbow) * near[:, None]
         over = np.clip(-WAY[h] * go[:, 0] / p.size - 0.04, 0, 0.35) * (not both)  # a hand that goes past the middle takes its shoulder along
         p.trunk[:, 1] += -WAY[h] * (0.12 * (not both) + 1.6 * over) * w
@@ -196,9 +199,31 @@ def handle(
         u = p.key((0, a - 0.5, 0), (a + 0.35, b - 0.45, 1), (b + 0.4, 0))
         spot = touch + np.array([WAY[o] * 0.16, 0.035, -0.10])
         hold(p, o, spot + np.outer(np.sin((p.t - a) * 5), [0.03, 0, 0.02]), (0, -0.55, 0.8), (0, 0.8, 0.5), u, 0.3)
+    if not both and touch[1] < 0.6 and touch[2] > 0.5:  # low and far away, as on a sofa table: a small step ahead with the other foot
+        o, far = "l" if s == "r" else "r", min(touch[2] - 0.5, 0.2)
+        step(p, o, max(at - 1.2, 0.1), far)
+        step(p, o, end + 0.3, -far)
+        p.hips[:, 2] += 0.5 * far * w
+    chest = float((body.front("chest", 0.06, 0.7, 0) + body.at("chest"))[2])
+    near = chest + 0.045 - touch[2] - min(pull[2][2], 0)  # a drawer comes out towards the chest
+    if again and near > 0.04:
+        makes_room(p, near, pull[0], again[0])
+    near = chest + 0.235 - touch[2]
+    between = body.at("hips")[1] - 0.05 < touch[1] < body.at("chest")[1] - 0.10 and abs(touch[0]) < 0.2
+    if between and near > 0.08 and not both and not again:  # just before the chest, where the upper arm would go through it
+        makes_room(p, near, 0.05, end - 0.1)
     for h in hands:
         p.works(h, touch, at, end)
     return p
+
+
+def makes_room(p, away, comes, goes, long=0.85):
+    """one step back, so that the arms have room between a thing and the chest, and forwards again.
+    away: how far, in metres; comes, goes: the seconds at which the steps begin; long: how long they take"""
+    p.hips[:, 2] -= away * p.key((0, max(comes - 0.10, 0), 0), (comes + 0.9 * long, goes + 0.15, 1), (goes + 1.15 * long, 0))
+    for n, s in enumerate("rl"):
+        step(p, s, comes + 0.47 * long * n, -away)
+        step(p, s, goes + 0.15 + 0.49 * long * n, away)
 
 
 # ---- as long as one likes ----
@@ -290,6 +315,8 @@ def wipe(body, fps, touch, x=0.17, y=0.0, z=0.08, times=3, stays=4.0, upright=Fa
     p.works(s, touch, *p.parts["loop"])
     if tool or touch[1] < 0.6:
         p.works(o, touch, *p.parts["loop"])
+    if touch[1] < 0.6:  # down there the elbow goes out, or the shoulder would have to turn too far
+        p.arms[s].elbow = np.array([0.6, -0.6, -0.1]) * w[:, None]
     return p
 
 
@@ -321,6 +348,7 @@ def pour(body, fps, touch, stays=4.0):
     a.way = np.stack((0 * tip, -0.45 * tip + 0.05, 1 + 0 * tip), 1)
     a.up = np.stack((WAY[s] * (1 - 0.1 * tip), 0.25 + 0.2 * tip, 0 * tip), 1)
     p.trunk[:, 2] += -WAY[s] * 0.05 * w * tip
+    low(p, touch, w)
     looks_at(p, touch, w)
     p.works(s, touch, *p.parts["loop"])
     return p

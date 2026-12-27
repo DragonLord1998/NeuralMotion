@@ -52,13 +52,24 @@ Good ones to begin with: `walk`, `jog`, `turn_around`, `idle_calm`, `wave`, `cla
 
 There are 120 in all (`python -m neuralmotion list`), 13 MB: standing, walking, exercise, sitting, lying, and using the things of a flat. They have the names that [NeuralHome](https://github.com/DragonLord1998/NeuralHome) uses. What one does for as long as one likes (sitting, sleeping, sweeping) has the parts `in`, `loop` and `out`. 13 names of NeuralHome have no movement of their own yet; for them `get` gives the nearest one and says so in its notes. `motions/index.json` lists them all for a page: label, what it needs (a seat, something to touch), loop or not, seconds; `python -m neuralmotion index` writes it.
 
-They are made for Sam, the CC0 character of NeuralCharacterEngine. Measured on Sam, no foot slides more than 3 mm. 104 of the 120 go nowhere deeper than 2 mm into the floor or the body. The other 16 go in up to 20 mm (`floor_sit`, `floor_calm`), 18 mm (`shower_soap`), 15 mm (`hair_brush`), and up to 10 mm: `low_wipe`, `sofa_phone`, `yoga_tree`, `hands_wash`, `clap`, `sink_wash`, `bath_lie`, `face_wash`, `ukulele_play`, `sofa_read`, `desk_think`, `wardrobe_open`. Joints go at most 11° beyond their range (`floor_calm`, the crossed legs). No single picture lies beside its neighbours: thirty times a second, the hardest acceleration of a joint and of the flesh round it is below 4 g in 115 of them. The other five strike the floor, and there it is the feet and shins: `walk` 6 g, `walk_brisk` 8 g, `jog` 9 g, `jump` and `jump_joy` 10 g. The files fit other bodies about as well as movements usually do. `get(name, character)` makes them anew for a body, with the feet on its floor and the seat under it; that takes some seconds.
+They are made for Sam, the CC0 character of NeuralCharacterEngine. Measured on Sam, no foot slides more than 3 mm. 105 of the 120 go nowhere deeper than 2 mm into the floor or the body. The other 15 go in up to 19 mm (`floor_sit`, `floor_calm`), 18 mm (`shower_soap`), 15 mm (`hair_brush`), and up to 10 mm: `sofa_phone`, `yoga_tree`, `hands_wash`, `clap`, `sink_wash`, `bath_lie`, `face_wash`, `ukulele_play`, `sofa_read`, `desk_think`, `wardrobe_open`. Joints go at most 12° beyond their range (`floor_calm`, the crossed legs). No single picture lies beside its neighbours: thirty times a second, the hardest acceleration of a joint and of the flesh round it is below 4 g in 115 of them. The other five strike the floor, and there it is the feet and shins: `walk` 6 g, `walk_brisk` 8 g, `jog` 9 g, `jump` and `jump_joy` 10 g. The files fit other bodies about as well as movements usually do. `get(name, character)` makes them anew for a body, with the feet on its floor and the seat under it; that takes some seconds.
 
-In 71 of the movements a hand is at a thing: a tap, a shelf, a broom, the edge of the seat. It stays there while the arm is kept out of the body: the elbow goes round, the trunk gives way, and the hand itself by 1.5 cm at most. On Sam all 102 such hands are within 2 cm of their place in every picture, usually within 1 mm; the farthest off are those at the curtains, 18 mm. `about["touch"]` says where the thing is (`at`), where the palm is when it begins (`palm`), and from when to when. What a hand misses by more than 1 cm, or how far an arm still goes in, is in `about["misses"]`, in metres; so it is for movements made anew. Made anew for Alex, who has a fuller chest, we measured the 12 of them that are hardest for the arms. In 10 the hands are within 2 cm. In `low_wipe` they are 5 and 10 cm off, the two hands usually 5 and 8 cm; in `washer_open` the right one is 6 cm off for a moment. An arm still goes 24 mm into the body in `door_slide`, 15 mm in `wardrobe_open`; in the others at most 10 mm.
+In 71 of the movements a hand is at a thing: a tap, a shelf, a broom, the edge of the seat. It stays there while the arm is kept out of the body: the elbow goes round, the trunk gives way, and the hand itself by 1.5 cm at most. On Sam all 102 such hands are within 2 cm of their place in every picture, usually within 1 mm; the farthest off are those at the curtains, 18 mm. `about["touch"]` says where the thing is (`at`), where the palm is when it begins (`palm`), and from when to when. What a hand misses by more than 1 cm, or how far an arm still goes in, is in `about["misses"]`, in metres; so it is for movements made anew.
+
+Made to measure, for the places of a real home: the two plans of NeuralHome (`home/flat.json`, `home/cabin.json`) ask for 124 different movements with a seat or a thing to touch. All of them were made for Sam and for Alex, who has longer legs and a fuller chest, and measured with `faults` (see below). 123 are good for Sam and 123 for Alex; with the rules of 27 December they were 101 and 83. The one that is left is `bed_bounce`: there is no rule for it yet, `bed_sit` stands in, and the bed is 1.2 m away from the person. There the ready movement is the better one.
 
 A movement with a `touch` can still be played on the spot, by its name: then the hand works in the air, where the thing would be.
 
 How they are made: `rules.py` (standing, walking, exercise), `seats.py`, `lying.py`, `things.py`. Every rule has numbers to turn: `python -m neuralmotion rule walk speed=1.6`, `python -m neuralmotion rule door_open touch=-0.3,1.1,0.6`.
+
+### Is it good enough?
+
+```python
+found = nm.faults(m, character)    # {} if it can be shown on this body, else for example {"arm": (0.072, 0.02)}
+nm.check.words(found)              # "an arm goes 72 mm into the body, at most 20 mm"
+```
+
+A movement made anew need not come out well: a drawer can stand so close that there is no room for the arms. `faults` says so, with the reason. `faults(ready, character, wish)` measures a ready movement for the same place (`wish`: `seat`, `touch`, as in NeuralHome; one can stand elsewhere, but the height stays), and `check.worst` makes one number of each, so the less bad of the two can be taken. The limits (`check.LIMITS`, others by their names: `faults(m, character, arm=0.01)`): a hand 2 cm beside its place, an arm 2 cm in the body, a leg 2 cm in the other one, the seat 1.5 cm too high or too low, a foot that slides 1 cm in a step, 1 cm into the floor, a joint 15° beyond its range, a jolt of 4 g, or of 12 g in movements without a thing or a seat, where feet strike the floor.
 
 ## From a web page, while it runs
 
@@ -90,18 +101,18 @@ Ready movements made for other bodies (`python tests/bodies.py`), the worst of 1
 
 | Body | Feet slide, worst step | In the floor | Limbs in the body | Joints beyond their range | Hardest jolt, walking and jogging left out |
 | --- | --- | --- | --- | --- | --- |
-| Sam, 1.66 m | 0.5 mm | 0 mm | 8 mm (`clap`), 4 mm (`sofa_read`) | 10° (`pick_up`, the heel) | below 4 g |
-| Alex, 1.66 m | 0.6 mm | 0 mm | 9 mm (`shower_hair`), 4 mm (`clap`) | 9° (`pick_up`) | below 4 g |
-| Sam made short, 1.43 m | 0.4 mm | 0.1 mm | 24 mm (`door_open`), 4 mm (`clap`) | 10° | below 4 g |
-| Sam made tall and heavy, 1.90 m | 0.5 mm | 0 mm | 5 mm (`clap`, `walk`, `sofa_read`) | 10° | 6 g (`clap`, `wave`) |
-| plain figure without a mesh of its own | 0.4 mm | 0 mm | 7 mm (`turn_around`) | 10° | below 4 g |
+| Sam, 1.66 m | 0.5 mm | 0 mm | 2 mm (`clap`) | 11° (`pick_up`, the heel) | below 4 g |
+| Alex, 1.66 m | 0.6 mm | 0 mm | 5 mm (`clap`), 4 mm (`cushion_hug`) | 14° (`pick_up`) | below 4 g |
+| Sam made short, 1.43 m | 0.4 mm | 0.1 mm | 3 mm (`clap`) | 11° | below 4 g |
+| Sam made tall and heavy, 1.90 m | 0.5 mm | 0 mm | 9 mm (`sofa_read`), 6 mm (`clap`) | 11° | 7 g (`clap`, `wave`) |
+| plain figure without a mesh of its own | 0.4 mm | 0 mm | 7 mm (`turn_around`) | 11° | below 4 g |
 
 ## Still open
 
 - `make` and `read`, the way from a sentence to a file, need somebody with ARDY installed to try them.
 - Lying down: the repair knows the floor, but not a bed or a sofa. Raw movements that end on one still slide and bend too far there. The ready ones know how high the seat is.
 - Where limbs lie against the body (sitting on the floor with crossed legs, washing, brushing hair, hugging) they go up to 2 cm into the skin in some pictures.
-- Alex: the hands in `low_wipe`, the right hand in `washer_open`, the arm in `door_slide` (see above).
+- Alex, at the usual places instead of those of a home: sitting on the floor with crossed legs a hip goes 15.6° beyond its range (`floor_sit`, `floor_calm`), and in `face_wash` a hand is 2.2 cm beside the face. In `door_slide` an arm goes 17 mm into the body, which `faults` lets pass.
 - Handles and shelves are where an adult of about 1.66 m reaches them. Somebody much shorter leans far forwards instead of taking a step: give `touch=` a nearer place.
 - The repair looks at arms, legs, trunk and floor. It knows nothing of tables, or of clothes that are not part of the skin (`room=` leaves more space).
 - The movements by rules are plain and tidy. They do not have the small irregularities of a recorded person.

@@ -122,8 +122,11 @@ def once(p, *keys):
 
 
 def desk(p, spot, touch, high=0.75):
-    """where the hands lie on a table in front of the seat"""
-    return np.array(touch, float) if touch is not None else np.array([spot[0], high, spot[2] + 0.42 * p.size])
+    """where the hands lie on a table in front of the seat. If that is to one side of it, the trunk turns there"""
+    d = np.array(touch, float) if touch is not None else np.array([spot[0], high, spot[2] + 0.42 * p.size])
+    a, b = p.parts["loop"]
+    p.trunk[:, 1] += np.clip(np.arctan2(d[0] - spot[0], d[2] - spot[2]), -0.6, 0.6) * p.key((0, a - 1.3, 0), (a - 0.1, b + 0.05, 1), (b + 1.0, 0))
+    return d
 
 
 def on_table(p, d, hands="rl"):
@@ -180,6 +183,7 @@ def _(p, w, spot, touch):
         pull = 0.03 * np.sin(2 * np.pi * (7 * turn_of(p) + (0.5 if s == "r" else 0))) * bent
         a, foot = p.arms[s], p.body.at(f"foot_{s}")
         a.goal[:] = np.stack((foot[0] + WAY[s] * 0.075 * p.size + 0 * bent, 0.16 * p.size + pull, 0.06 * p.size + 0 * bent), 1)
+        a.goal[:, 0] += WAY[s] * 0.8 * first * (1 - first)  # round the knee, not through it
         a.on, a.lap = first, a.lap * (1 - first)
         a.elbow = np.array([1.0, 0.1, 0.0]) * first[:, None]
         a.way[:], a.up[:], a.held = [0, -0.85, 0.5], [WAY[s], 0.2, 0.2], first
@@ -227,7 +231,7 @@ def _(p, w, spot, touch):
 
 @act("write")
 def write(p, w, spot, touch, up=0.0):
-    d = desk(p, spot, touch) if touch is None or p.name else np.array(touch, float)
+    d = desk(p, spot, touch)
     u = turn_of(p)
     line = once(p, (0, 0), (0.42, 1), (0.50, 0), (0.92, 1))  # two lines, and back to the left
     small = np.sin(2 * np.pi * 24 * u) * np.where((u > 0) & (u < 1), 1, 0) * (1 - up)
@@ -235,6 +239,10 @@ def write(p, w, spot, touch, up=0.0):
     hold(p, "r", at, [0.45, -0.35, 0.8], [-0.35, 0.9, 0.2], w, 0.55)
     hold(p, "l", d + [0.17, 0.02, -0.02], [-0.6, 0, 0.8], [0, 1, 0], w, 0.15)
     on_table(p, d)
+    b = p.parts["loop"][1]
+    push = p.key((0, b, 0), (b + 0.5, 1))  # who gets up leans over the hands: they go out and ahead, or the arms would be in the ribs
+    for s in SIDES:
+        p.arms[s].goal = p.arms[s].goal + np.outer(push, [WAY[s] * 0.10, 0, 0.05])
     p.head[:, 0] += w * (0.42 - 0.40 * up)
     p.head[:, 1] += w * (0.05 * (1 - line) - 0.05 + 0.22 * up)
     p.pelvis[:, 0] += 0.12 * w
@@ -350,12 +358,14 @@ def _(p, w, spot, touch):
     )
     # the cushion lies against what stands out most, and is 9 cm thick
     ahead = max(p.body.front("spine", x, h)[2] for x in (-0.06, 0.06) for h in (0.1, 0.3, 0.5, 0.7)) + 0.08
+    rises = p.key((0, b_, 0), (b_ + 0.35, b_ + 0.75, 1), (b_ + 1.3, 0))
     for s in SIDES:
         a, w = p.arms[s], when[s]
         hold(p, s, spot, [-WAY[s] * 0.95, 0.25, 0.1], [WAY[s] * 0.1, 0.1, 1], w, 0.35)
         at = p.body.front("spine", -WAY[s] * 0.06, 0.50 if s == "l" else 0.10)
         at[2] = ahead  # the hands lie on the cushion, not on the body, and one arm well above the other
-        a.near = [("spine", at + np.outer(1 - w, [0, 0, 0.16 * p.size]), w)]  # comes and goes in an arc ahead of the body
+        # comes and goes in an arc ahead of the body, a wider one while the chest leans forward to get up
+        a.near = [("spine", at + np.outer((1 - w) * 0.16 * p.size + rises * 0.10, [0, 0, 1]), w)]
         a.elbow = np.array([1.0, -0.35, 0.15]) * w[:, None]
     w = when["r"]
     p.head[:, 2] += 0.16 * w

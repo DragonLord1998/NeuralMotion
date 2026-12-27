@@ -4,7 +4,7 @@
   "python": {
     "neuralmotion": {
       "at": "neuralmotion",
-      "files": ["__init__.py", "apart.py", "body.py", "clean.py", "convert.py", "edit.py", "figure.py", "generate.py", "library.py", "limbs.py", "limits.py", "loops.py", "lying.py", "puppet.py", "rules.py", "seats.py", "show.py", "things.py", "turns.py"]
+      "files": ["__init__.py", "apart.py", "body.py", "check.py", "clean.py", "convert.py", "edit.py", "figure.py", "generate.py", "library.py", "limbs.py", "limits.py", "loops.py", "lying.py", "puppet.py", "rules.py", "seats.py", "show.py", "things.py", "turns.py"]
     }
   },
   "files": {

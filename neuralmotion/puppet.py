@@ -117,8 +117,9 @@ class Puppet:
     def works(self, s, thing, start, end):
         """notes that this hand does something to a thing of the room, from `start` to `end` seconds. at: where the thing is, as it was asked
         for; palm: where the middle of the palm is when it begins"""
+        start, end = round(start, 2), round(end, 2)  # as the note says it: a hand that wipes is 2 cm further a picture later
         palm = self.arms[s].goal[int(round(start * self.fps))]
-        note = {"hand": s, "start": round(start, 2), "end": round(end, 2)}
+        note = {"hand": s, "start": start, "end": end}
         note.update({k: [round(float(x), 3) for x in v] for k, v in (("at", thing), ("palm", palm))})
         self.about.setdefault("touch", []).append(note)
 
@@ -156,8 +157,26 @@ class Puppet:
                 lies[i] = lies[i] * much + high - b.lowest(self.skin_of(part), R, P)
             self.shift[:, 1] = sum(way * much for way, (*_, much) in zip(lies, self.rests))
             self.heels(R)
+            self.sink(R, P)
             self.hands(R, P)
         return R, hips
+
+    def sink(self, R, P):
+        """what is down there and still too far away, though the back is bent: the knees bend more"""
+        b, c = self.body, self.body.roles
+        if not self.leans or not np.any(self.balance):
+            return
+        short = np.zeros(self.n)
+        for s, g in self.arms.items():
+            on = g.on * (1 - max((np.broadcast_to(m, self.n) for *_, m in g.near), key=np.max, default=0 * g.on))
+            d = g.goal - R[:, c[f"hand_{s}"]] @ b.palm(s) - P[:, c[f"upper_arm_{s}"]]
+            far = np.linalg.norm(d, axis=1)
+            low = np.clip(-d[:, 1] / np.maximum(far, 1e-6), 0, 1)  # how far down it is, as part of the way there
+            short = np.maximum(short, np.maximum(far - 0.998 * b.arm(s), 0) / np.maximum(low, 0.4) * ramp(3 * low) * ramp((on - 0.5) / 0.4))
+        deeper = soft(np.minimum(short, 0.15) * self.balance, 3.0, self.loop)
+        self.hips[:, 1] -= deeper
+        for s in SIDES:  # as in `low` of things.py: a free arm hangs beside the knee
+            self.arms[s].v = self.arms[s].v + np.outer(deeper, [0.45, 0.05, 0.35])
 
     def hands(self, R, P):
         """a hand that reaches down stays on the floor, not in it"""
@@ -179,18 +198,7 @@ class Puppet:
             g.pitch = g.pitch + soft(up, 1.5, self.loop) * (1 - g.free)
 
     def skin_of(self, part):
-        b = self.body
-        if part not in b.parts:
-            y = b.c.points[:, 1]
-            if part in ("seat", "ground"):
-                i = b.on("hips", "spine", "thigh_l", "thigh_r")
-                i = i[y[i] > (0.93 if part == "seat" else 0.70) * b.at("thigh_l")[1]]  # on a seat the thighs further ahead slope down
-            elif part == "back":
-                i = b.on("hips", "spine", "chest")
-            else:
-                i = b.on(part)
-            b.part(part, i, 300)
-        return part
+        return self.body.skin_of(part)
 
     def pose(self):
         b, n, c = self.body, self.n, self.body.roles

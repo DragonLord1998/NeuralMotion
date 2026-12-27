@@ -1,0 +1,2 @@
+The movements in this folder were made by the rules in ../neuralmotion (rules.py, seats.py, things.py, lying.py). No recording of a person and
+no trained model was used. They are given to everybody under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

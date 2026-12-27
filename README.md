@@ -2,19 +2,104 @@
 
 Text in, clean character animation out: generated, repaired, looped and ready to blend.
 
-**Status: just started.** There is no code to run here yet. The list below is what is being built.
+```bash
+git clone https://github.com/DragonLord1998/NeuralCharacterEngine
+git clone https://github.com/DragonLord1998/NeuralMotion
+pip install -e ./NeuralMotion
+cd NeuralMotion
+python -m neuralmotion show
+```
 
-## What it will do
+Python 3.10 or newer. The first line only fetches the example characters; without it a plain figure is shown.
 
-- [ ] Generate a movement from a sentence
-- [ ] Move it onto any character of the series
-- [ ] Repair it: feet that do not slide, hands that reach their target, limbs that stay out of the body
-- [ ] Make loops, and movements with a beginning, a middle and an end, such as sitting down
-- [ ] Save everything in the motion format that all repos share
+A page opens with a character and 120 ready movements. Beside each one it says how far its feet slide, whether anything is in the floor or in the body, and whether a joint goes too far.
+
+`python -m neuralmotion show --character alex`, or any `.glb` or `.vrm`, shows them on another body.
+
+Repair one of your own, from BVH, glTF or VRM, whatever the skeleton is called:
+
+```bash
+python -m neuralmotion clean in.bvh out.motion.json --loop
+python -m neuralmotion show out.motion.json
+```
+
+In Python:
+
+```python
+import neuralmotion as nm
+
+m = nm.get("chair_sit")                       # a ready movement, as it lies in motions/
+m = nm.get("chair_sit", character, seat=0.50) # made anew for this body and this chair
+m = nm.clean(nm.convert.load("in.bvh"), character)
+nm.report(m, character)                       # what is still wrong, in numbers
+engine.play(m)                                # NeuralCharacterEngine
+```
+
+`examples/first_steps.py` shows more of it.
+
+## What works
+
+- [ ] Generate a movement from a sentence. `neuralmotion/generate.py` calls NVIDIA ARDY, which you install yourself. It is written but has **not been run from start to end** yet: see [docs/generate.md](docs/generate.md). Movements that ARDY had made elsewhere are read and repaired
+- [x] Move it onto any character of the series: from BVH, glTF, VRM and ARDY into [`.motion.json`](https://github.com/DragonLord1998/NeuralCharacterEngine/blob/main/docs/formats.md)
+- [x] Repair it: feet that do not slide, hands that reach their target, limbs that stay out of the body and the floor, joints within the range of a person, less trembling
+- [x] Make loops without a seam, and movements with a beginning, a middle and an end, such as sitting down
+- [x] Cut, join, mirror, blend, make faster, vary
+- [x] Movements made by rules, for any body, chair height or door handle, without any model or recording
+
+## The ready movements
+
+Good ones to begin with: `walk`, `jog`, `turn_around`, `idle_calm`, `wave`, `clap`, `bow`, `squat`, `jumping_jack`, `dance_groove`, `yoga_tree`, `chair_sit`, `sofa_read`, `chair_drink`, `bed_sleep`, `door_open`, `pick_up`, `cupboard_open`, `broom_sweep`, `teeth_brush`.
+
+There are 120 in all (`python -m neuralmotion list`), 12 MB: standing, walking, exercise, sitting, lying, and using the things of a flat. They have the names that [NeuralHome](https://github.com/DragonLord1998/NeuralHome) uses. What one does for as long as one likes (sitting, sleeping, sweeping) has the parts `in`, `loop` and `out`. 13 names of NeuralHome have no movement of their own yet; for them `get` gives the nearest one and says so in its notes.
+
+They are made for Sam, the CC0 character of NeuralCharacterEngine. Measured on Sam, no foot slides more than 3 mm. 112 of the 120 go nowhere deeper than 2 mm into the floor or the body; the other 8 (`floor_sit`, `floor_calm`, `bath_lie`, `yoga_tree`, `shower_soap`, `hair_brush`, `face_wash`, `low_wipe`) go up to 19 mm. Joints go at most 15° beyond their range (`floor_sit`). The files fit other bodies about as well as movements usually do. `get(name, character)` makes them anew for a body, so that hands end on its own skin and feet on the floor; that takes some seconds.
+
+How they are made: `rules.py` (standing, walking, exercise), `seats.py`, `lying.py`, `things.py`. Every rule has numbers to turn: `python -m neuralmotion rule walk speed=1.6`, `python -m neuralmotion rule door_open touch=-0.3,1.1,0.6`.
+
+## Measured
+
+On a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. `python tests/test_motion.py` prints the first table.
+
+| Test | Before | After |
+| --- | --- | --- |
+| Clean movements, made bad on purpose. Feet slide, mean of the steps (worst step): walking | 19 mm (25) | 4.4 mm (17) |
+| the same, turning round | 24 mm (33) | 0.0 mm (0.0) |
+| the same, squats | 33 mm (39) | 0.0 mm (0.0) |
+| Feet in the floor: walking, turning, squats | 26, 41, 46 mm | 0, 0, 0 mm |
+| Both arms pressed into the hips | 44 mm inside | 0 mm |
+| An elbow bent backwards | 30° beyond its range | 0° |
+| A hand sent to a point in the room | | palm 0.0 mm from it |
+| A loop cut out of a walk: jolt at the seam, against the other pictures | 49 times | 0.3 times |
+| End of the inner loop against its start, sitting | | 0.00° |
+| Written as BVH and read again | | at most 0.00° and 2.1 mm off |
+| Read from glTF | | at most 0.00° and 0.3 mm off |
+
+Repairing takes 2 to 6 seconds for each second of movement.
+
+Raw movements of ARDY were repaired as well, but are not part of this repo. Standing, walking, turning and sitting down came out with feet that stand and limbs outside the body. Going to bed did not: feet still slide by centimetres there, and shoulders and ankles bend too far.
+
+Ready movements made for other bodies (`python tests/bodies.py`), the worst of 16 movements each:
+
+| Body | Feet slide, worst step | In the floor | Limbs in the body | Joints beyond their range |
+| --- | --- | --- | --- | --- |
+| Sam, 1.66 m | 0.5 mm | 0 mm | 0 mm | 10° (`pick_up`, the heel) |
+| Alex, 1.66 m | 0.6 mm | 0 mm | 17 mm (`cushion_hug`, one picture); 13 mm (`shower_hair`) | 13° (`pick_up`, a shoulder) |
+| Sam made short, 1.43 m | 0.4 mm | 0.1 mm | 43 mm (`door_open`, three pictures); the others below 1 mm | 10° |
+| Sam made tall and heavy, 1.90 m | 0.5 mm | 0 mm | 4 mm (`walk`) | 10° |
+| plain figure without a mesh of its own | 0.4 mm | 0 mm | 9 mm (`cushion_hug`) | 10° |
+
+## Still open
+
+- `make` and `read`, the way from a sentence to a file, need somebody with ARDY installed to try them.
+- Lying down: the repair knows the floor, but not a bed or a sofa. Raw movements that end on one still slide and bend too far there. The ready ones know how high the seat is.
+- Where limbs lie against the body (sitting on the floor with crossed legs, washing, brushing hair, hugging) they go up to 2 cm into the skin in some pictures.
+- Handles and shelves are where an adult of about 1.66 m reaches them. Somebody much shorter leans far forwards instead of taking a step: give `touch=` a nearer place.
+- The repair looks at arms, legs, trunk and floor. It knows nothing of tables, or of clothes that are not part of the skin (`room=` leaves more space).
+- The movements by rules are plain and tidy. They do not have the small irregularities of a recorded person.
 
 ## The Neural series
 
-Six repos that fit together. Each one is meant to work alone, and all of them will share one character format and one motion format.
+Seven repos that fit together. Each one is meant to work alone, and all of them will share one character format and one motion format.
 
 | Repo | What it does |
 | --- | --- |
@@ -24,15 +109,19 @@ Six repos that fit together. Each one is meant to work alone, and all of them wi
 | **NeuralMotion** (you are here) | Turns text into animations that are cleaned, looped and ready to blend |
 | [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) | Cuts, sews and simulates clothes: fabrics, zips, buttons, belts, straps, elastic |
 | [NeuralHome](https://github.com/DragonLord1998/NeuralHome) | A furnished flat where a character can use everything |
+| [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) | Puts all parts together in one app |
 
 ## Characters
 
-The examples will use a free character that anyone may use and change. No other character data belongs in this repo.
+The examples and tests use two characters of [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine): Sam, made from data of MakeHuman (CC0 1.0), and Alex (CC BY 4.0, by DragonLord1998; the head is based on GNM by Google, Apache License 2.0). No character data belongs in this repo.
 
-## Will build on
+## Builds on
 
-NVIDIA ARDY for the generated movements. Its model is not part of this repo and has its own licence.
+- [NVIDIA ARDY](https://github.com/nv-tlabs/ardy) for movements from sentences. It is not part of this repo and has its own licences. It reads sentences with Llama 3: **Built with Meta Llama 3**. What the licences say, with quotes: [docs/licences.md](docs/licences.md).
+- numpy and scipy (BSD 3-Clause), installed by pip.
 
 ## Licence
+
+The movements in `motions/` are under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): use them for anything, no credit needed. They were made by rules; no movement made by a model is in this repo.
 
 The code is under the [Apache License 2.0](LICENSE). Models, anatomy and movements made by others keep their own licences, which are named next to the files.

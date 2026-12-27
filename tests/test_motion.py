@@ -261,7 +261,7 @@ def test_ardy_file():
 
 # ---- the library, other bodies, the command line ----
 # limbs lie on or against the body there, or fingers on the floor; these are known to go in up to 2 cm
-CLOSE = "floor_sit floor_calm bath_lie yoga_tree cushion_hug shower_hair shower_soap hair_brush towel_dry face_wash drawer_low low_wipe".split()
+CLOSE = "floor_sit floor_calm bath_lie yoga_tree shower_soap hair_brush face_wash low_wipe".split()
 
 
 def test_library():

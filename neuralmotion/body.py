@@ -199,6 +199,12 @@ class Body:
         low = self.at("thigh_l")[1]
         return low + np.asarray(high, float) * (self.at("neck")[1] - low)
 
+    def stout(self):
+        """how far the skin of a leg, from a little above the knee downwards, reaches inwards from the knee, in metres"""
+        i = self.on("thigh_l", "shin_l")
+        i = i[self.c.points[i, 1] < 0.72 * self.at("thigh_l")[1]]
+        return float(self.at("shin_l")[0] - np.percentile(self.c.points[i, 0], 1))
+
     def front(self, role, x, high, room=0.012):
         """places in front of the trunk, `room` metres from its skin, as the bone of this role sees them. x: metres to the left; high: see trunk"""
         if not hasattr(self, "chart"):  # how far the skin comes ahead, on a grid

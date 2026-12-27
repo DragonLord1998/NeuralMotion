@@ -121,6 +121,8 @@ def walk(body, fps, speed=1.2, width=1.0, bounce=1.0, arms=1.0):
     step = 0.62 * k * (speed / 1.2) ** 0.55
     p = Puppet(body, max(round(2 * step / v * fps), 8) / fps, fps, loop=True)
     v, p.gentle = 2 * step / p.seconds, 0.8
+    thick = body.stout() / (0.62 * abs(body.at("foot_l")[0]))
+    width = max(width, 1 + 1.4 * (thick - 1.17))  # legs thicker than Sam's need a wider track to pass each other
     stand = np.clip(0.64 - 0.02 * (speed - 1.2), 0.58, 0.68)  # share of the round in which a foot is on the floor
     f = p.t / p.seconds
     c, much = 2 * np.pi, np.clip(speed / 1.2, 0.5, 1.5)

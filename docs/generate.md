@@ -2,7 +2,7 @@
 
 `neuralmotion/generate.py` calls [NVIDIA ARDY](https://github.com/nv-tlabs/ardy), which you install yourself. Everything else in this repo works without it.
 
-**What was tested.** Movements that ARDY had made elsewhere were read and repaired here; the figures are in the README. The call itself was written against ARDY's source code, but the computer this repo was built on has no PyTorch and too little memory for the text encoder. So `make` and `read` have not been run from start to end yet. If they fail for you, please open an issue.
+**What was tested.** Movements that ARDY had made elsewhere were read and repaired here; the README says how that went. The call itself was written against ARDY's source code, but the computer this repo was built on has no PyTorch and too little memory for the text encoder. So `make` and `read` have not been run from start to end yet. If they fail for you, please open an issue.
 
 ## Install
 

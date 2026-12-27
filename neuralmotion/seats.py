@@ -334,12 +334,21 @@ def _(p, w, spot, touch):
 
 @act("hug")
 def _(p, w, spot, touch):
-    rock = 0.03 * p.wave(1)
+    rock, (a_, b_) = 0.03 * p.wave(1), p.parts["loop"]
+    # the lower hand comes last and goes first, or the forearms would meet
+    when = dict(
+        l=p.key((0, a_ - 1.6, 0), (a_ - 0.5, b_ + 0.15, 1), (b_ + 1.0, 0)), r=p.key((0, a_ - 1.0, 0), (a_ - 0.1, b_ + 0.02, 1), (b_ + 0.6, 0))
+    )
+    # the cushion lies against what stands out most, and is 9 cm thick
+    ahead = max(p.body.front("spine", x, h)[2] for x in (-0.06, 0.06) for h in (0.1, 0.3, 0.5, 0.7)) + 0.08
     for s in SIDES:
-        a = p.arms[s]
+        a, w = p.arms[s], when[s]
         hold(p, s, spot, [-WAY[s] * 0.95, 0.25, 0.1], [WAY[s] * 0.1, 0.1, 1], w, 0.35)
-        a.near = [("spine", p.body.front("spine", -WAY[s] * 0.06, 0.33 if s == "l" else 0.10, 0.105), w)]  # a cushion is as thick as that
+        at = p.body.front("spine", -WAY[s] * 0.06, 0.50 if s == "l" else 0.10)
+        at[2] = ahead  # the hands lie on the cushion, not on the body, and one arm well above the other
+        a.near = [("spine", at + np.outer(1 - w, [0, 0, 0.16 * p.size]), w)]  # comes and goes in an arc ahead of the body
         a.elbow = np.array([0.8, -0.6, 0.0]) * w[:, None]
+    w = when["r"]
     p.head[:, 2] += 0.16 * w
     p.head[:, 0] += 0.10 * w
     p.trunk[:, 2] += rock * w

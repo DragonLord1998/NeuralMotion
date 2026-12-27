@@ -56,6 +56,10 @@ They are made for Sam, the CC0 character of NeuralCharacterEngine. Measured on S
 
 How they are made: `rules.py` (standing, walking, exercise), `seats.py`, `lying.py`, `things.py`. Every rule has numbers to turn: `python -m neuralmotion rule walk speed=1.6`, `python -m neuralmotion rule door_open touch=-0.3,1.1,0.6`.
 
+## From a web page, while it runs
+
+Everything here is also at `https://dragonlord1998.github.io/NeuralMotion/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: `fetch('https://dragonlord1998.github.io/NeuralMotion/motions/walk.motion.json')`. `browser.json` says what there is to load. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
+
 ## Measured
 
 On a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. `python tests/test_motion.py` prints the first table.

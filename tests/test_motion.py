@@ -370,6 +370,18 @@ def test_speed():
     assert t < 20 * m.seconds
 
 
+def test_list_for_the_browser():
+    """browser.json names what a page can load from here while it runs: every module of Python, and nothing that is not there"""
+    root = Path(__file__).resolve().parents[1]
+    d = json.loads((root / "browser.json").read_text(encoding="utf-8"))
+    for name, p in d["python"].items():
+        there = {f.name for f in (root / p["at"]).glob("*.py")} - {"__main__.py"}
+        assert there == set(p["files"]), f"{name}: {there ^ set(p['files'])}"
+    for f in (*d.get("modules", {}).values(), *(f for v in d.get("files", {}).values() for f in v)):
+        assert (root / f).is_file(), f
+    assert {f.name for f in (root / "motions").glob("*.motion.json")} == {Path(f).name for f in d["files"]["motions"]}
+
+
 if __name__ == "__main__":
     for name, run in list(globals().items()):
         if name.startswith("test_") and all(w in name for w in sys.argv[1:]):

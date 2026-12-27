@@ -3,6 +3,7 @@
 python tests/test_motion.py           all of them, two to five minutes
 python tests/test_motion.py loop      only those with this word in their name"""
 
+import importlib
 import json
 import struct
 import sys
@@ -380,6 +381,16 @@ def test_list_for_the_browser():
     for f in (*d.get("modules", {}).values(), *(f for v in d.get("files", {}).values() for f in v)):
         assert (root / f).is_file(), f
     assert {f.name for f in (root / "motions").glob("*.motion.json")} == {Path(f).name for f in d["files"]["motions"]}
+
+
+def test_index():
+    """motions/index.json says what lies there now. If not: python -m neuralmotion index"""
+    library = importlib.import_module("neuralmotion.library")
+    kept = json.loads((library.folder() / "index.json").read_text(encoding="utf-8"))
+    assert kept == library.index(), "motions/index.json is old: python -m neuralmotion index"
+    assert set(kept["ready"]) == set(library.library())
+    assert not set(kept["like"]) & set(kept["ready"]) and set(kept["like"].values()) <= set(kept["ready"])
+    assert kept["ready"]["sofa_sit"]["needs"] == "seat" and kept["ready"]["lamp_touch"]["needs"] == "touch"
 
 
 if __name__ == "__main__":

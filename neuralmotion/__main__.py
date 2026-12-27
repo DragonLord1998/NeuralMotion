@@ -118,6 +118,12 @@ def do_list(args):
         print(f"{name:16} {m.seconds:5.1f} s  {'loop' if m.loop else 'in, loop, out' if m.parts else 'once':14} {m.about.get('label', '')}")
 
 
+def do_index(args):
+    from .library import write_index
+
+    print(f"wrote {write_index()}")
+
+
 def do_show(args):
     from . import show
     from .library import library
@@ -196,6 +202,7 @@ def main(words=None):
     q = add("report", do_report, "say in numbers what is wrong with a movement")
     q.add_argument("files", nargs="+")
     add("list", do_list, "the ready movements")
+    add("index", do_index, "write motions/index.json anew, the list of the ready movements for a page; needed after every change of motions/")
     args = p.parse_args(words)
     try:
         args.do(args)

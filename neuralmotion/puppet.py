@@ -150,7 +150,7 @@ class Puppet:
             y = b.c.points[:, 1]
             if part == "seat":
                 i = b.on("hips", "spine", "thigh_l", "thigh_r")
-                i = i[y[i] > 0.62 * b.at("thigh_l")[1]]
+                i = i[y[i] > 0.84 * b.at("thigh_l")[1]]  # further down the thighs slope
             elif part == "back":
                 i = b.on("hips", "spine", "chest")
             else:

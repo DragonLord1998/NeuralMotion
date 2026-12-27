@@ -271,7 +271,7 @@ def clean(motion, character=None, loop=None, calmer=1.0, feet=True, limit=True, 
 
 def stand_apart(body, R, hips, on, fps, loop, drift, room):
     """`lock`, and where one leg would then go through the other, the feet stand a little further apart"""
-    n, aside, touched = len(R), {s: np.zeros((len(R), 2)) for s in SIDES}, False
+    aside, touched = {s: np.zeros((len(R), 2)) for s in SIDES}, False
     for k in range(4):
         new, at = walk_lock(body, R, hips, on, fps, loop, drift, aside if touched else None)
         if room is None or k == 3:

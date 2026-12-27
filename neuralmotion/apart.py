@@ -59,7 +59,7 @@ def gap(body, moving, still, R, P, on=None, blocks=48):
     return far, at, way
 
 
-def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=14):
+def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=18):
     """the same turns, with arms (and legs) clear of the body and of each other. Pictures where nothing touches stay as they are"""
     parts(body)
     start, P = R, body.places(R, hips)
@@ -71,7 +71,8 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=14):
     turn = {k: np.zeros((len(R), 3)) for k in joints}
     busy = {p[:2]: None for p in pairs}
     some = np.arange(len(R)) % 3 == 0 if len(R) > 40 else np.ones(len(R), bool)  # at first every third picture is enough
-    for _ in range(rounds):
+    for turn_ in range(rounds):
+        some |= turn_ >= rounds - 6
         worst = 0.0
         R = start.copy()
         for k in joints:

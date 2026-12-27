@@ -25,7 +25,6 @@ def free(p, s, w, *keys):
 @rule("sleep_side", "Sleep on the side", what="side")
 @rule("bed_read", "Read in bed", what="read", prop=0.55, stays=8.0)
 @rule("sofa_lie", "Lie on the sofa", at=(0.30, 0.43, -0.59), what="behind", prop=0.12)
-@rule("bath_lie", "Lie in the bath", at=(0.0, 0.125, -0.55), what="bath", prop=0.80)
 def lie(body, fps, seat=None, at=(0.19, 0.52, -0.68), what="sleep", prop=0.06, coming=6.0, stays=6.0, going=5.6):
     """prop: how far the back is raised by a pillow, or by the end of the bath, in radians"""
     spot = place(at if seat is None else seat, at)
@@ -74,12 +73,16 @@ def lie(body, fps, seat=None, at=(0.19, 0.52, -0.68), what="sleep", prop=0.06, c
         arm = p.arms[s]
         arm.heavy = 0.9 * (1 - turn[:, None])
         arm.v = hang(body, 0.06 + 0.42 * dip + 0.25 * np.sin(np.pi * down) ** 2, 0.30, 0.16 + 0.10 * down)
-        arm.lap = p.key((0, 1.1, 0), (1.75, 2.1, 1), (2.9, 0)) + p.key((0, b + 2.6, 0), (b + 3.3, end - 1.6, 1), (end - 0.9, 0))
+        arm.lap = p.key((0, 1.1, 0), (1.65, 1.75, 1), (2.35, 0)) + p.key((0, b + 3.2, 0), (b + 3.8, end - 1.5, 1), (end - 0.9, 0))
+    away = max(0.0, -edge - 0.44 * k)  # half a step back first, or short legs would not reach the floor
+    for s in SIDES:
+        step(p, s, 0.05 + 0.30 * (s == "l"), -away)
+        step(p, s, end - 0.90 + 0.40 * (s == "r"), away)
     p.about["seat"], p.about["lie"] = [round(float(x), 3) for x in spot], "left"
     # an elbow and a hand hold the trunk on the way down and up
-    prop_up = p.key((0, 2.3, 0), (3.1, 4.0, 1), (5.0, 0)) + p.key((0, b + 0.5, 0), (b + 1.3, b + 2.0, 1), (b + 2.8, 0))
+    prop_up = p.key((0, 1.85, 0), (2.75, 3.9, 1), (4.9, 0)) + p.key((0, b + 0.5, 0), (b + 1.4, b + 2.3, 1), (b + 3.3, 0))
     a_ = p.arms["l"]
-    a_.goal[:], a_.on = np.array([spot[0] + 0.24 * k, spot[1] + 0.03, spot[2] + 0.27 * k]), prop_up
+    a_.goal[:], a_.on = np.array([spot[0] + 0.13 * k, spot[1] + 0.03, spot[2] + 0.31 * k]), prop_up
     p.leans = False
     ACTS[what](p, p.key((0, a - 1.3, 0), (a - 0.1, b + 0.05, 1), (b + 1.1, 0)), spot, down)
     return p
@@ -143,28 +146,18 @@ def _(p, w, spot, down):
 
 @act("behind")
 def _(p, w, spot, down):
-    """the hands under the head, one knee up"""
+    """the hands on the belly, one knee up"""
     for s in SIDES:
         a = p.arms[s]
-        hold(p, s, spot, [-WAY[s] * 0.9, 0.35, 0], [0, 0.1, -1], w, 0.1)
-        a.near = [("head", np.array([WAY[s] * 0.05, 0.03, -0.085]) * p.size, w)]
-        a.elbow = np.array([1.0, 0.45, 0.10]) * w[:, None]
+        hold(p, s, spot, [-WAY[s] * 0.95, -0.2, 0.1], [0, 0.15, 1], w, 0.25)
+        a.near = [("spine", np.array([WAY[s] * 0.045, 0.02 if s == "l" else -0.045, 0.165]) * p.size + np.outer(p.wave(2), [0, 0, 0.004]), w)]
+        a.elbow = np.array([1.0, -0.3, -0.3]) * w[:, None]
     g = p.legs["r"]
     g.v = g.v + (np.array([0.08, -0.72, 0.13]) - g.v) * w[:, None]
     g.knee[:, 0] = 0.22 - 0.1 * w
     g.point = g.point + (0.75 - g.point) * w
     p.head[:, 1] += 0.12 * w * p.wave(1)
     p.head[:, 0] += 0.12 * w
-
-
-@act("bath")
-def _(p, w, spot, down):
-    for s in SIDES:
-        a, g = p.arms[s], p.legs[s]
-        a.v = a.v + (np.array([0.24, -0.86, 0.30]) - a.v) * w[:, None]
-        g.v = g.v + (np.array([0.05, -0.80, 0.22]) - g.v) * w[:, None]
-    p.head[:, 0] -= 0.16 * w
-    p.head[:, 1] += 0.10 * w * p.wave(1)
 
 
 @act("read")
@@ -182,9 +175,11 @@ def _(p, w, spot, down):
 # ---- on the floor ----
 @rule("floor_sit", "Sit on the floor", what="rest")
 @rule("floor_calm", "Sit still on the floor", what="calm", stays=8.0)
-def floor(body, fps, seat=None, what="rest", coming=4.4, stays=6.0, going=4.2):
-    """half a step ahead, down into a squat, the hands take the weight, and then the legs are crossed; up again the same way"""
-    spot = place((0, 0.0, -0.10) if seat is None else seat, (0, 0.0, -0.10))
+@rule("bath_lie", "Lie in the bath", what="bath", at=(0, 0.0, -0.25), stays=8.0)
+def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, stays=6.0, going=4.2):
+    """half a step ahead, down into a squat, the hands take the weight, and then the legs are crossed; up again the same way.
+    In a bath the hands are on its edges and the legs are stretched. There the person stands with the back to the end it leans on"""
+    spot, bath = place(at if seat is None else seat, at), what == "bath"
     p = Puppet(body, coming + stays + going, fps)
     a, b, k, end = coming, coming + stays, p.size, p.seconds
     p.parts = {"in": [0, a], "loop": [a, b], "out": [b, end]}
@@ -211,8 +206,10 @@ def floor(body, fps, seat=None, what="rest", coming=4.4, stays=6.0, going=4.2):
         flat = np.array([0.0, (ankle - spot[1] - 0.09 * k) / body.leg(s), (0.34 * k + body.at("foot_l")[2] - spot[2]) / body.leg(s)])
         over = np.array([-0.27, -0.035, 0.51]) if s == "l" else np.array([-0.24, -0.035, 0.33])
         g.v = flat + (over - flat) * w[:, None]
+        if bath:
+            over = np.array([0.05, -0.05, 0.93])
         g.least = spot[1] + 0.075 * k * np.minimum(w * 4, 1) + 1e-3
-        g.knee = np.array([0.14, 0, 1.0]) + (np.array([0.70, 0, 0.70]) - [0.14, 0, 1.0]) * w[:, None]
+        g.knee = np.array([0.14, 0, 1.0]) + (np.array([0.70, 0, 0.70]) - [0.14, 0, 1.0]) * w[:, None] * (not bath)
         g.yaw = g.yaw + 0.2 * mid
         g.point = 0.10 + 0.50 * w
         arm.heavy = 0.9
@@ -221,6 +218,9 @@ def floor(body, fps, seat=None, what="rest", coming=4.4, stays=6.0, going=4.2):
         knee = p.key((0, 3.2, 0), (a - 0.1, b + 0.05, 1), (b + 0.75, 0))
         hold(p, s, [WAY[s] * 0.27 * k, spot[1] + 0.03, spot[2] - 0.12 * k], [WAY[s] * 0.75, -0.1, 0.6], [0, 1, 0], on, 0.12)
         arm.near = [(f"shin_{s}", (0, 0.085 * k, 0.055 * k), knee)]
+        if bath:
+            arm.goal[:] = np.array([WAY[s] * 0.33, spot[1] / k + 0.42, spot[2] / k - 0.02]) * k
+            arm.near = [(f"thigh_{s}", (WAY[s] * 0.05 * k, -0.20 * k, 0.10 * k), knee)]
         if what == "calm":  # the backs of the hands on the knees
             arm.up = np.stack((WAY[s] * np.sin(np.pi * knee), np.cos(np.pi * knee), 0 * knee), 1)
     p.leans = False
@@ -228,6 +228,12 @@ def floor(body, fps, seat=None, what="rest", coming=4.4, stays=6.0, going=4.2):
     calm = p.key((0, a - 1.2, 0), (a, b, 1), (b + 1.0, 0))
     if what == "calm":
         p.trunk[:, 0] -= calm * (0.12 + 0.02 * p.wave(3))
+    elif bath:
+        back_ = p.key((0, 3.2, 0), (a, b, 1), (b + 1.1, 0))
+        p.pelvis[:, 0] -= 0.62 * back_
+        p.trunk[:, 0] -= 0.05 * back_
+        p.head[:, 0] -= 0.05 * back_
+        p.head[:, 1] += 0.10 * calm * p.wave(1)
     else:
         p.head[:, 1] += calm * 0.35 * once(p, (0, 0), (0.25, 1), (0.45, 1), (0.7, -0.8), (0.88, -0.8))
     return p

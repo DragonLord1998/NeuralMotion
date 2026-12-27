@@ -1,0 +1,344 @@
+"""What the repair does, in numbers. Every test says what it measured:
+
+python tests/test_motion.py           all of them, about a minute
+python tests/test_motion.py loop      only those with this word in their name"""
+
+import json
+import struct
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+from nce import Motion
+from scipy.spatial.transform import Rotation
+
+import neuralmotion as nm
+from neuralmotion import figure
+from neuralmotion.__main__ import main
+from neuralmotion.body import Body
+from neuralmotion.clean import noted
+from neuralmotion.turns import back, matrices, quats, vectors
+
+FOLDER = Path(tempfile.mkdtemp(prefix="neuralmotion_"))
+SAM = Body(figure.load("sam"))  # the ready movements were made for this body
+
+
+def turn(axis, angles):
+    return Rotation.from_rotvec(np.outer(np.atleast_1d(angles), axis)).as_matrix()
+
+
+def waves(n, fps, much, seed):
+    """slow drifting and quick trembling, the same every time"""
+    r, t = np.random.default_rng(seed), np.arange(n) / fps
+    slow = sum(np.sin(2 * np.pi * f * t[:, None] + r.uniform(0, 6.28, 3)) for f in (0.45, 0.8)) / 2
+    return much * (slow + 0.15 * r.standard_normal((n, 3)))
+
+
+def spoiled(m, slide=0.02, sink=0.02, tremble=0.6, seed=1):
+    """a clean movement, made as bad as generated ones are: feet slide, the floor is not kept, everything trembles a little"""
+    n, r = len(m.hips), np.random.default_rng(seed)
+    M = matrices(m.turns)
+    M = M @ Rotation.from_rotvec(np.radians(tremble) * r.standard_normal((n * M.shape[1], 3))).as_matrix().reshape(M.shape)
+    hips = m.hips + waves(n, m.fps, slide / SAM.tall, seed) - [0, sink / SAM.tall, 0]
+    about = {k: v for k, v in m.about.items() if k not in ("feet", "touch")}
+    return Motion(m.bones, quats(M), hips, m.fps, m.loop, m.name, m.parts, about)
+
+
+def say(what, r):
+    print(f"      {what:34} " + "  ".join(f"{k} {v}" for k, v in r.items()))
+
+
+# ---- repair ----
+def test_feet_and_floor():
+    for name in ("walk", "turn_around", "squat"):
+        good = nm.get(name)
+        bad = spoiled(good)
+        on = noted(good)  # who stands when is known here, so both are measured at the same steps
+        before = nm.report(bad, SAM, on)
+        t = time.perf_counter()
+        new = nm.clean(bad, SAM)  # it has to find the steps itself
+        t = time.perf_counter() - t
+        after = nm.report(new, SAM, on)
+        say(f"{name}, before", before)
+        say(f"{name}, after {t:.1f} s", after)
+        assert before["slide_mm"] > 10 and before["under_floor_mm"] > 10
+        assert after["slide_mm"] < 5 and after["under_floor_mm"] < 1 and after["inside_mm"] < 3 and after["beyond_joints_deg"] < 5
+
+
+def test_limbs_out_of_the_body():
+    m = nm.get("idle_calm")
+    M = matrices(m.turns)
+    for s, way in (("l", 1), ("r", -1)):  # both arms 14 degrees into the hips
+        for role in ("upper_arm", "forearm", "hand"):
+            k = m.bones.index(f"{role}_{s}")
+            M[:, k] = turn([0, 0, 1], -way * np.radians(14)) @ M[:, k]
+    bad = Motion(m.bones, quats(M), m.hips, m.fps, m.loop, m.name, {}, m.about)
+    before, after = nm.report(bad, SAM), nm.report(nm.clean(bad, SAM), SAM)
+    say("arms in the hips, before", before)
+    say("arms in the hips, after", after)
+    assert before["inside_mm"] > 15 and after["inside_mm"] < 2 and after["slide_mm"] < 1
+
+
+def test_joints_in_their_range():
+    m = nm.get("idle_calm")
+    M, k = matrices(m.turns), [m.bones.index(x) for x in ("forearm_l", "hand_l")]
+    M[:, k] = M[:, [m.bones.index("upper_arm_l")]] @ turn([0, 1, 0], np.radians(45))[None] @ back(M[:, [m.bones.index("upper_arm_l")]]) @ M[:, k]
+    bad = Motion(m.bones, quats(M), m.hips, m.fps, m.loop, m.name, {}, m.about)
+    before, after = nm.report(bad, SAM), nm.report(nm.clean(bad, SAM), SAM)
+    say("elbow bent backwards, before", before)
+    say("elbow bent backwards, after", after)
+    assert before["beyond_joints_deg"] > 20 and after["beyond_joints_deg"] < 2
+
+
+def test_hand_reaches():
+    m, to = nm.get("idle_weight"), np.array([-0.25, 1.15, 0.42])
+    new = nm.reach(m, SAM, "hand_r", to, start=1.0, end=2.0)
+    R, h = SAM.open(new)
+    P = SAM.places(R, h)
+    k = slice(int(1.0 * m.fps), int(2.0 * m.fps) + 1)
+    away = {}
+    for what, at in (("palm", P[k, SAM.roles["hand_r"]] + R[k][:, SAM.roles["hand_r"]] @ SAM.palm("r")), ("wrist", P[k, SAM.roles["hand_r"]])):
+        away[what] = float(np.linalg.norm(at - to, axis=1).max() * 1000)
+    print("      farthest from the target: " + ", ".join(f"{w} {v:.1f} mm" for w, v in away.items()))
+    assert min(away.values()) < 5
+
+
+# ---- loops and editing ----
+def test_loop_without_a_seam():
+    walk = nm.loops.unroll(nm.get("walk"), 4)
+    long = spoiled(walk, slide=0.004, sink=0, tremble=0.2)
+    raw = nm.edit.cut(long, 0.3, long.seconds - 0.4)
+    simply = Motion(raw.bones, raw.turns, raw.hips - raw.hips[:1] * [1, 0, 1], raw.fps, True)
+    ring = nm.loops.loop(raw)
+    a, b = nm.loops.seam(simply), nm.loops.seam(nm.clean(ring, SAM))
+    print(f"      jolt at the seam against the rest: cut anywhere {a:.1f} x, found and closed {b:.2f} x; {ring.seconds:.2f} s of {raw.seconds:.2f} s")
+    assert ring.loop and a > 3 and b < 1.6
+
+
+def test_in_loop_and_out():
+    m = nm.get("chair_sit")
+    a, b = m.parts["loop"]
+    M = matrices(m.turns)
+    off = np.degrees(np.linalg.norm(vectors(back(M[a]) @ M[b]), axis=-1).max())
+    print(f"      sitting: in {a / m.fps:.1f} s, loop {(b - a) / m.fps:.1f} s; its end differs from its start by {off:.2f} degrees")
+    assert off < 0.1 and np.abs(m.hips[a] - m.hips[b]).max() < 1e-3
+
+
+def test_editing():
+    walk, wave = nm.get("walk"), nm.get("wave")
+    twice = nm.edit.mirror(nm.edit.mirror(wave))
+    off = np.degrees(np.linalg.norm(vectors(back(matrices(wave.turns)) @ matrices(twice.turns)), axis=-1).max())
+    fast = nm.edit.speed(walk, 1.25)
+    joined = nm.edit.join(wave, nm.get("bow"))
+    half = nm.edit.blend(nm.get("idle_calm"), nm.get("idle_look"), 0.5)
+    other, n = nm.edit.vary(wave, seed=3), 60
+    print(
+        f"      mirrored twice: {off:.3f} degrees off; 1.25 times faster: {walk.seconds:.2f} -> {fast.seconds:.2f} s; joined {joined.seconds:.1f} s"
+    )
+    assert off < 0.1 and abs(fast.seconds * 1.25 - walk.seconds) < 0.05
+    assert max(nm.report(joined, SAM)["fastest_deg_s"], 1) < 1.3 * max(
+        nm.report(wave, SAM)["fastest_deg_s"], nm.report(nm.get("bow"), SAM)["fastest_deg_s"]
+    )
+    assert np.isfinite(half.turns).all() and np.abs(other.turns[:n] - wave.turns[:n]).max() > 0.005
+
+
+# ---- formats ----
+def apart(a, b):
+    """how far two movements are from each other on the same body: degrees and millimetres"""
+    b = nm.edit.same_speed(b, a.fps)
+    n = min(len(a.hips), len(b.hips))
+    (Ra, ha), (Rb, hb) = SAM.open(a), SAM.open(b)
+    named = [SAM.roles[r] for r in a.bones if r in b.bones and r in SAM.roles]
+    angle = np.linalg.norm(vectors(back(Ra[:n, named]) @ Rb[:n, named]), axis=-1)
+    away = np.linalg.norm(SAM.places(Ra[:n], ha[:n]) - SAM.places(Rb[:n], hb[:n]), axis=-1)[:, named]
+    return float(np.degrees(angle.max())), float(away.max() * 1000)
+
+
+def test_bvh_there_and_back():
+    for name in ("wave", "chair_sit"):
+        m = nm.get(name)
+        nm.convert.to_bvh(m, SAM.c, FOLDER / f"{name}.bvh")
+        angle, away = apart(m, nm.convert.load(FOLDER / f"{name}.bvh"))
+        print(f"      {name}: at most {angle:.2f} degrees and {away:.1f} mm off after writing and reading BVH")
+        assert angle < 0.5 and away < 5
+
+
+def glb(m, c, path):
+    """a small glTF file: only bones, and one movement"""
+    R, hips = SAM.open(m)
+    P = SAM.places(R, hips)
+    n, data, views, accessors = len(R), b"", [], []
+
+    def put(a, kind):
+        nonlocal data
+        a = np.ascontiguousarray(a, "<f4")
+        views.append(dict(buffer=0, byteOffset=len(data), byteLength=a.nbytes))
+        accessors.append(
+            dict(
+                bufferView=len(views) - 1,
+                componentType=5126,
+                count=len(a),
+                type=kind,
+                min=np.atleast_1d(a.min(0)).tolist(),
+                max=np.atleast_1d(a.max(0)).tolist(),
+            )
+        )
+        data += a.tobytes()
+        return len(accessors) - 1
+
+    time_ = put(np.arange(n) / m.fps, "SCALAR")
+    nodes, samplers, channels = [], [], []
+    for j, p in enumerate(c.parent):
+        up = c.joints[p] if p >= 0 else np.zeros(3)
+        nodes.append(dict(name=c.names[j], translation=(c.joints[j] - up).tolist(), children=[k for k, q in enumerate(c.parent) if q == j]))
+        if not nodes[-1]["children"]:
+            del nodes[-1]["children"]
+        own = back(R[:, p]) @ R[:, j] if p >= 0 else R[:, j]
+        moves = [("rotation", Rotation.from_matrix(own).as_quat(), "VEC4")] + ([("translation", P[:, j], "VEC3")] if p < 0 else [])
+        for what, values, kind in moves:
+            channels.append(dict(sampler=len(samplers), target=dict(node=j, path=what)))
+            samplers.append(dict(input=time_, output=put(values, kind), interpolation="LINEAR"))
+    head = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[j for j, p in enumerate(c.parent) if p < 0])], nodes=nodes)
+    head |= dict(
+        animations=[dict(name="test", samplers=samplers, channels=channels)],
+        accessors=accessors,
+        bufferViews=views,
+        buffers=[dict(byteLength=len(data))],
+    )
+    text = json.dumps(head).encode()
+    text += b" " * (-len(text) % 4)
+    whole = struct.pack("<III", 0x46546C67, 2, 28 + len(text) + len(data)) + struct.pack("<II", len(text), 0x4E4F534A) + text
+    Path(path).write_bytes(whole + struct.pack("<II", len(data), 0x004E4942) + data)
+
+
+def test_gltf():
+    m = nm.get("wave")
+    glb(m, SAM.c, FOLDER / "wave.glb")
+    angle, away = apart(m, nm.convert.load(FOLDER / "wave.glb"))
+    print(f"      at most {angle:.2f} degrees and {away:.1f} mm off after reading glTF")
+    assert angle < 0.5 and away < 5
+
+
+def test_ardy_file():
+    """a file laid out like those of ARDY, made here from a movement by rules: other rest pose, 20 pictures a second, 27 joints"""
+    names, up = nm.convert.figure_of(27)
+    m = nm.edit.same_speed(nm.get("wave"), 20)
+    size = {
+        "Hips": (0, 0, 0),
+        "UpLeg": (0.1, -0.05, 0),
+        "Leg": (0, -0.42, 0),
+        "Foot": (0, -0.41, 0),
+        "ToeBase": (0, -0.06, 0.13),
+        "Neck": (0, 0.2, 0),
+    }
+    size |= {
+        "Spine": (0, 0.1, 0),
+        "Head": (0, 0.1, 0.01),
+        "Shoulder": (0.03, 0.15, 0),
+        "Arm": (0.13, 0, 0),
+        "ForeArm": (0.27, 0, 0),
+        "Hand": (0.25, 0, 0),
+    }
+    size |= {"HandEnd": (0.1, 0, 0), "HandThumb1": (0.03, 0, 0.03)}
+    rest = np.zeros((27, 3))
+    for j in range(1, 27):
+        plain = names[j].removeprefix("Left").removeprefix("Right").rstrip("123" if "Spine" in names[j] else "")
+        rest[j] = rest[up[j]] + np.array(size[plain]) * [-1 if names[j].startswith("Right") else 1, 1, 1]
+    c = nm.convert.skeleton(names, up, rest)
+    body = Body(c)
+    R, hips = body.open(m)
+    order = [c.names.index(x) for x in names]
+    R, P = R[:, order], body.places(R, hips)[:, order]
+    own = np.stack([back(R[:, p]) @ R[:, j] if p >= 0 else R[:, j] for j, p in enumerate(up)], 1)
+    np.savez(FOLDER / "raw.npz", local_rot_mats=own, posed_joints=P, foot_contacts=np.ones((len(R), 4), bool), fps=20)
+    angle, away = apart(m, nm.convert.load(FOLDER / "raw.npz", fps=20))
+    print(f"      at most {angle:.2f} degrees and {away:.1f} mm off after reading it")
+    assert angle < 1 and away < 10
+
+
+# ---- the library, other bodies, the command line ----
+def test_library():
+    known, worst, size = nm.library(), {}, 0
+    for name, path in known.items():
+        m = Motion.load(path)
+        size += Path(path).stat().st_size
+        assert "CC0" in m.about["licence"] and "rules" in m.about["origin"], name
+        if m.parts:
+            assert m.parts["in"][1] == m.parts["loop"][0] and m.parts["loop"][1] == m.parts["out"][0] and m.parts["out"][1] == len(m.hips) - 1, name
+    names = list(known)[:: max(1, len(known) // 12)]
+    for name in names:
+        for k, v in nm.report(nm.get(name), SAM).items():
+            if v > worst.get(k, (0, ""))[0]:
+                worst[k] = (v, name)
+    print(
+        f"      {len(known)} movements, {size / 1e6:.1f} MB. The worst of every {max(1, len(known) // 12)}th: "
+        + ", ".join(f"{k} {v} ({n})" for k, (v, n) in worst.items())
+    )
+    assert worst.get("slide_mm", (0,))[0] < 2 and worst.get("under_floor_mm", (0,))[0] < 2 and worst.get("inside_mm", (0,))[0] < 6
+
+
+def test_other_bodies():
+    """both hands before the chest, on bodies that differ exactly there"""
+    others = {"Alex": figure.load("alex"), "tall, heavy": figure.variant(SAM.c, 1.12, 1.04, 0.035), "plain figure": figure.figure()}
+    for what, c in others.items():
+        body = Body(c)
+        before, after = nm.report(nm.get("clap"), body), nm.report(nm.get("clap", body), body)
+        say(f"{what}: the file as it is", before)
+        say(f"{what}: made for this body", after)
+        assert after["slide_mm"] < 1 and after["under_floor_mm"] < 1 and after["inside_mm"] < 8
+
+
+def test_seat_of_any_height():
+    for high in (0.40, 0.55):
+        m = nm.get("chair_sit", SAM, seat=high)
+        R, h = SAM.open(m)
+        P = SAM.places(R, h)
+        k = m.parts["loop"][0]
+        SAM.part("seat_", SAM.on("hips"), 600)
+        low = float(SAM.skin("seat_", R[k : k + 1], P[k : k + 1])[..., 1].min())
+        print(f"      seat {high:.2f} m: the hips end {1000 * (low - high):+.0f} mm from it; {nm.report(m, SAM)}")
+        assert abs(low - high) < 0.03
+
+
+def test_command_line():
+    raw = nm.edit.cut(spoiled(nm.loops.unroll(nm.get("walk"), 3), slide=0.01), 0.2, 3.0)
+    nm.convert.to_bvh(raw, SAM.c, FOLDER / "in.bvh")
+    main(["clean", str(FOLDER / "in.bvh"), str(FOLDER / "out.motion.json"), "--loop"])
+    new = Motion.load(FOLDER / "out.motion.json")
+    main(["show", str(FOLDER / "out.motion.json"), "--save", str(FOLDER / "page.html")])
+    r = nm.report(new, SAM)
+    assert new.loop and r["slide_mm"] < 3 and r["under_floor_mm"] < 1 and (FOLDER / "page.html").stat().st_size > 1e5
+
+
+def test_without_ardy():
+    try:
+        import ardy  # noqa: F401
+    except ImportError:
+        try:
+            nm.generate("a person waves")
+        except RuntimeError as problem:
+            print(f"      says: {str(problem).splitlines()[0]}")
+            assert "pip install" in str(problem)
+        else:
+            raise AssertionError("it should have said that ARDY is missing")
+    else:
+        print("      ARDY is installed: not tested")
+
+
+def test_speed():
+    m = spoiled(nm.get("turn_around"))
+    t = time.perf_counter()
+    nm.clean(m, SAM)
+    t = time.perf_counter() - t
+    print(f"      repairing {m.seconds:.1f} s of movement takes {t:.1f} s")
+    assert t < 20 * m.seconds
+
+
+if __name__ == "__main__":
+    for name, run in list(globals().items()):
+        if name.startswith("test_") and all(w in name for w in sys.argv[1:]):
+            t = time.time()
+            run()
+            print(f"ok    {name} ({time.time() - t:.1f} s)", flush=True)

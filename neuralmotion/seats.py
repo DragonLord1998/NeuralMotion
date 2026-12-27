@@ -31,7 +31,7 @@ SOFA, CHAIR, BED = (0, 0.43, -0.64), (0, 0.46, -0.45), (0, 0.52, -0.56)
 
 
 @rule("chair_sit", "Sit on a chair", at=CHAIR)
-@rule("toilet_sit", "Sit on the toilet", at=(0, 0.42, -0.42), lean=0.16)
+@rule("toilet_sit", "Sit on the toilet", at=(0, 0.42, -0.42), lean=0.12)
 @rule("edge_sit", "Sit on the edge of the bath", at=(0, 0.55, -0.31), what="edge")
 @rule("bed_sit", "Sit on the bed", at=BED, what="edge")
 @rule("bench_shoes", "Put on shoes", at=(0, 0.46, -0.41), what="shoes", stays=5.0)
@@ -77,9 +77,10 @@ def sit(body, fps, seat=None, touch=None, at=CHAIR, what="rest", lean=0.0, comin
     dip = p.key((0, 0.1 + wait, 0), (0.52 * a, 0.58 * a, 1), (a - 0.65, 0)) + p.key(
         (0, b + 0.05, 0), (b + 0.65, b + 0.80, 1), (p.seconds - 0.5 - wait, 0)
     )
-    p.pelvis[:, 0] = 0.52 * dip + 0.5 * lean * there
-    p.trunk[:, 0] = 0.38 * dip + 0.5 * lean * there
-    p.head[:, 0] = -0.42 * dip - 0.55 * lean * there
+    bent = lean * (there if lean < 0 else p.key((0, a - 0.9, 0), (a - 0.1, b + 0.05, 1), (b + 0.5, 0)))
+    p.pelvis[:, 0] = 0.52 * dip + 0.5 * bent
+    p.trunk[:, 0] = 0.38 * dip + 0.5 * bent
+    p.head[:, 0] = -0.42 * dip - 0.55 * bent
     p.alive(0.35, max(1, round(stays / 4)))
     for s in SIDES:
         g, h = p.arms[s], p.legs[s]
@@ -312,7 +313,7 @@ def _(p, w, spot, touch):
     for s in SIDES:
         p.arms[s].v[:, 1] += 0.01 * much * shake
     a = p.arms["r"]
-    a.near = [("chest", [-0.06 * p.size, 0.02, 0.14 * p.size], much * 0.9)]
+    a.near = [("chest", p.body.front("chest", -0.06, 0.45), much * 0.9)]
     a.lap = a.lap * (1 - np.clip(much, 0, 1))
 
 
@@ -336,9 +337,8 @@ def _(p, w, spot, touch):
     rock = 0.03 * p.wave(1)
     for s in SIDES:
         a = p.arms[s]
-        off = np.array([-WAY[s] * 0.06, 0.02 + (0.05 if s == "l" else -0.04), 0.25]) * p.size
         hold(p, s, spot, [-WAY[s] * 0.95, 0.25, 0.1], [WAY[s] * 0.1, 0.1, 1], w, 0.35)
-        a.near = [("spine", off, w)]
+        a.near = [("spine", p.body.front("spine", -WAY[s] * 0.06, 0.33 if s == "l" else 0.10, 0.105), w)]  # a cushion is as thick as that
         a.elbow = np.array([0.8, -0.6, 0.0]) * w[:, None]
     p.head[:, 2] += 0.16 * w
     p.head[:, 0] += 0.10 * w

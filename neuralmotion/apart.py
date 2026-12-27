@@ -52,7 +52,7 @@ def gap(body, moving, still, R, P, on=None, blocks=48):
             d, j = cKDTree(xs).query(y[i], k=min(3, len(xs)))
             d, j = d.reshape(len(d), -1), j.reshape(len(d), -1)
             out = unit(ns[j].mean(1))
-            level = ((y[i] - xs[j[:, 0]]) * ns[j[:, 0]]).sum(1)
+            level = ((y[i][:, None] - xs[j]) * ns[j]).sum(2).max(1)  # inside only if all three neighbours say so: at a heel or a toe one of them errs
             size = np.where((level < 0) & (d[:, 0] < DEEP), -np.minimum(np.abs(level), d[:, 0]), d[:, 0])
             m = int(size.argmin())
             far[t], at[t], way[t] = size[m], y[i][m], out[m]
@@ -71,9 +71,10 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=18):
     turn = {k: np.zeros((len(R), 3)) for k in joints}
     busy = {p[:2]: None for p in pairs}
     some = np.arange(len(R)) % 3 == 0 if len(R) > 40 else np.ones(len(R), bool)  # at first every third picture is enough
+    best, least = None, np.inf  # caught between two parts an arm may go to and fro: then the best try counts, not the last one
     for turn_ in range(rounds):
         some |= turn_ >= rounds - 6
-        worst = 0.0
+        worst, deep = 0.0, 0.0
         R = start.copy()
         for k in joints:
             if turn[k].any():
@@ -86,19 +87,21 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=18):
             far, at, way = gap(body, moving, still, R, P, some if on is None else on & some)
             busy[moving, still] = maximum_filter1d((far < space + 0.04).astype(int), 13, mode="wrap" if loop else "nearest") > 0
             need = np.clip(space + 0.001 - far, 0, 0.06)
-            worst = max(worst, float(need.max()))
+            worst, deep = max(worst, float(need.max())), deep + float((need**2).sum())
             if not need.any():
                 continue
             for joint, sign in ((first, 1.0), (second, -1.0)) if second else ((first, 1.0),):
                 arm = at - P[:, body.roles[joint]]
                 axis = np.cross(arm, way * sign)
                 by = axis * (need / (2 if second else 1) / np.maximum((axis * axis).sum(1), 0.012))[:, None]
-                turn[joint] += eased(by, loop)
+                turn[joint] += eased(by, loop) * (1.0 if turn_ < 6 else 0.7)
+        if some.all() and deep < least:
+            best, least = R, deep
         if worst < 0.0015:
             if some.all():
                 break
             some[:] = True
-    return R, hips
+    return best if best is not None else R, hips
 
 
 def eased(by, loop, wide=2.5):

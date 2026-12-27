@@ -6,10 +6,9 @@ is taken. What is done once has no parts; what lasts as long as one likes has "i
 import numpy as np
 
 from .body import SIDES, WAY
-from .puppet import RELAXED, Puppet
-from .rules import bent_arm, hang, rule, stands
+from .puppet import Puppet
+from .rules import beside_hips, hang, rule, stands
 from .seats import hold, once, to_mouth, turn_of
-from .turns import soft
 
 FORWARD, FLAT = (0, 0.05, 1), (0, 1, 0)
 
@@ -43,7 +42,7 @@ def near_hand(touch):
     touch=(0.14, 1.42, 0.42),
     seconds=4.4,
     at=1.2,
-    pull=(1.8, 3.1, (0.10, 0, -0.24)),
+    pull=(1.8, 3.1, (0.22, 0, -0.14)),
     way="bar",
     press=(1.3, 1.7, -0.06),
 )
@@ -53,8 +52,8 @@ def near_hand(touch):
     touch=(0.14, 1.42, 0.42),
     seconds=3.8,
     at=0.95,
-    pull=(1.1, 2.4, (-0.08, 0, 0.22)),
-    start=(0.08, 0, -0.22),
+    pull=(1.1, 2.4, (-0.22, 0, 0.14)),
+    start=(0.22, 0, -0.14),
     way="bar",
 )
 @rule(
@@ -120,7 +119,14 @@ def near_hand(touch):
 )
 @rule("oven_open", "Open the oven", touch=(0, 0.76, 0.44), seconds=7.0, at=1.9, pull=(2.1, 3.3, (0, -0.34, -0.12)), again=(4.4, 5.8))
 @rule(
-    "shelf_take", "Take something from the shelf", touch=(0, 1.32, 0.42), seconds=3.2, at=1.2, pull=(1.5, 2.1, (0, 0.04, -0.18)), leave=2.0, way="bar"
+    "shelf_take",
+    "Take something from the shelf",
+    touch=(0, 1.32, 0.42),
+    seconds=3.2,
+    at=1.2,
+    pull=(1.5, 2.1, (0.12, -0.04, -0.12)),
+    leave=2.0,
+    way="bar",
 )
 @rule(
     "shelf_put",
@@ -128,15 +134,15 @@ def near_hand(touch):
     touch=(0, 1.28, 0.42),
     seconds=3.2,
     at=1.1,
-    pull=(1.1, 1.6, (0, -0.04, 0.16)),
-    start=(0, 0.04, -0.16),
+    pull=(1.1, 1.6, (-0.10, -0.04, 0.10)),
+    start=(0.10, 0.04, -0.10),
     leave=1.8,
     way="bar",
 )
 @rule("towel_take", "Take the towel", touch=(0.02, 1.05, 0.48), seconds=3.0, at=1.2, pull=(1.4, 1.9, (0, 0.05, -0.2)), leave=1.9, way="bar")
-@rule("coat_take", "Take the coat", touch=(0, 1.62, 0.49), seconds=3.2, at=1.25, pull=(1.5, 2.0, (0, 0.05, -0.18)), leave=2.0, way="bar")
+@rule("coat_take", "Take the coat", touch=(0, 1.62, 0.49), seconds=3.2, at=1.25, pull=(1.5, 2.0, (0.12, 0.0, -0.12)), leave=2.0)
 @rule("table_set", "Set the table", touch=(0, 0.77, 0.42), seconds=3.2, at=1.2, pull=(1.2, 1.6, (0, -0.04, 0)), start=(0, 0.06, -0.03), leave=1.8)
-@rule("pick_up", "Pick something up", touch=(-0.05, 0.06, 0.42), seconds=3.8, at=1.55, pull=(1.8, 2.6, (0, 0.30, -0.06)), leave=2.5)
+@rule("pick_up", "Pick something up", touch=(-0.05, 0.09, 0.42), seconds=3.8, at=1.55, pull=(1.8, 2.6, (0, 0.30, -0.06)), leave=2.5)
 def handle(
     body,
     fps,
@@ -266,7 +272,7 @@ def wipe(body, fps, touch, x=0.17, y=0.0, z=0.08, times=3, stays=4.0, upright=Fa
     looks_at(p, touch, w)
     if tool or touch[1] < 0.6:  # the other hand holds the pan, or leans on the edge
         o = "l" if s == "r" else "r"
-        hold(p, o, touch + [WAY[o] * 0.21, 0.02 if not tool else -0.06, -0.10 * (not tool)], FORWARD, FLAT, w, 0.35)
+        hold(p, o, touch + [WAY[o] * max(0.21, 0.13 + x), 0.02 if not tool else -0.06, -0.10 * (not tool)], FORWARD, FLAT, w, 0.35)
     return p
 
 
@@ -338,8 +344,7 @@ def soap(body, fps, stays=5.0):
     for s, late in (("l", 0.0), ("r", 0.5)):
         c = cycle(p, 4) + 2 * np.pi * late
         slow = np.sin(cycle(p, 1) + np.pi * late)
-        a, k = p.arms[s], p.size
-        off = np.stack((-WAY[s] * (0.02 + 0.05 * np.sin(c)), 0.05 + 0.11 * slow + 0.03 * np.cos(c), 0.16 + 0 * c), 1) * k
+        a, off = p.arms[s], body.front("chest", -WAY[s] * (0.02 + 0.05 * np.sin(c)), 0.51 + 0.20 * slow + 0.055 * np.cos(c), 0.034)
         hold(p, s, (0, 1, 0.3), (-WAY[s] * 0.9, 0.35, 0.1), (WAY[s] * 0.1, 0, 1), w, 0.15)
         a.near = [("chest", off, w)]
         a.elbow = np.array([0.85, -0.5, 0.1]) * w[:, None]
@@ -352,14 +357,14 @@ def soap(body, fps, stays=5.0):
 @rule("towel_dry", "Dry the hair", quick=9)
 def hair(body, fps, stays=5.0, quick=6):
     p, w = lasting(body, fps, stays)
-    top = body.c.points[body.on("head"), 1].max() - body.at("head")[1]
+    top, deep = body.crown() - 0.041, body.mouth()[2] - 0.094
     for s, late in (("l", 0.0), ("r", 0.5)):
         c = cycle(p, quick) + 2 * np.pi * late
         a, slow = p.arms[s], np.sin(cycle(p, 1) + late)
         off = np.stack(
-            (WAY[s] * (0.105 + 0.006 * np.sin(c)), top * (0.72 + 0.08 * slow) + 0.012 * np.cos(c), 0.02 + 0.035 * slow + 0.02 * np.sin(c)), 1
-        ) * [p.size, 1, p.size]
-        hold(p, s, (0, 1, 0.3), (-WAY[s] * 0.35, 0.85, -0.35), (WAY[s] * 0.9, 0.4, 0.1), w, 0.38 + 0.1 * np.sin(c))
+            (WAY[s] * (0.140 + 0.006 * np.sin(c)), top + 0.012 * slow + 0.012 * np.cos(c), deep + 0.02 + 0.035 * slow + 0.02 * np.sin(c)), 1
+        )
+        hold(p, s, (0, 1, 0.3), (-WAY[s] * 0.30, 0.85, -0.55), (WAY[s] * 0.75, 0.55, 0.35), w, 0.38 + 0.1 * np.sin(c))
         a.near = [("head", off, w)]
         a.elbow = np.array([0.9, 0.0, 0.45]) * w[:, None]
     p.head[:, 0] += 0.18 * w
@@ -379,9 +384,10 @@ def brush(body, fps, stays=5.0, times=14, x=0.014, what="teeth"):
         a.elbow = np.array([0.8, -0.6, 0.3]) * w[:, None]
     else:  # from the top down the side of the head, and back up a little further out
         u = 0.5 - 0.5 * np.cos(c)
-        top = body.c.points[body.on("head"), 1].max() - body.at("head")[1]
-        off = np.stack((-0.115 - 0.03 * np.sin(c), top * 0.80 - 0.20 * p.size * u, 0.01 + 0 * u), 1)
-        a.way, a.up = np.tile([0.25, 0.7, -0.6], (p.n, 1)), np.tile([-1, 0.3, 0.1], (p.n, 1))
+        top, deep = body.crown() - 0.029, body.mouth()[2] - 0.104
+        low = body.at("upper_arm_r")[1] + 0.11 - body.at("head")[1]  # as far as the shoulder leaves room
+        off = np.stack((-0.145 - 0.03 * np.sin(c), top - (top - low) * u, deep + 0 * u), 1)
+        a.way, a.up = np.tile([0.40, 0.65, -0.65], (p.n, 1)), np.tile([-0.8, 0.55, 0.25], (p.n, 1))
         a.elbow = np.array([0.9, -0.3, 0.4]) * w[:, None]
         p.head[:, 2] += 0.14 * w
     a.near = [("head", off, w)]
@@ -448,11 +454,10 @@ def stay(body, fps, stays=6.0, what="mirror", touch=(0, 1.05, 0.29)):
         p.trunk[:, 0] -= 0.13 * u
         p.head[:, 0] -= 0.16 * u
     elif what == "hips":
-        wide = body.c.points[body.on("hips"), 0].max()
         for s in SIDES:
             a = p.arms[s]
             hold(p, s, (0, 1, 0), (-WAY[s] * 0.35, -0.55, 0.75), (WAY[s], 0.3, 0.2), w, 0.3)
-            a.near = [("hips", (WAY[s] * (wide + 0.02), 0.045 * k, 0.02), w)]
+            a.near = [("hips", beside_hips(body, s), w)]
             a.elbow = np.array([1.0, 0.1, -0.35]) * w[:, None]
         p.pelvis[:, 2] += 0.08 * w
         p.trunk[:, 2] -= 0.10 * w
@@ -463,7 +468,8 @@ def stay(body, fps, stays=6.0, what="mirror", touch=(0, 1.05, 0.29)):
         for s in SIDES:
             a = p.arms[s]
             hold(p, s, (0, 1, 0), (-WAY[s] * 0.2, -0.95, 0.25), (WAY[s] * 0.7, 0, 0.7), w, 0.1)
-            a.near = [("hips", np.stack((WAY[s] * (0.13 + 0.03 * u), 0.16 - 0.30 * u, 0.11 - 0.03 * u), 1) * k, w)]
+            high = body.trunk(0.307) - body.at("hips")[1]
+            a.near = [("hips", np.stack((WAY[s] * (0.13 + 0.03 * u), high - 0.30 * u, 0.11 - 0.03 * u), 1), w)]
             a.elbow = np.array([0.9, 0.0, -0.45]) * w[:, None]
         p.head[:, 0] += w * (0.30 + 0.08 * u)
         p.trunk[:, 0] += 0.06 * w * u
@@ -487,6 +493,3 @@ def stay(body, fps, stays=6.0, what="mirror", touch=(0, 1.05, 0.29)):
         p.trunk[:, 0] -= 0.06 * w
         p.legs["l"].load, p.legs["r"].load = 0.5 + 0.12 * w * np.sin(c), 0.5 - 0.12 * w * np.sin(c)
     return p
-
-
-__all__ = ["RELAXED", "bent_arm", "soft"]

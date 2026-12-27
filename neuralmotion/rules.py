@@ -69,6 +69,11 @@ def spread(up, bent=0.93, ahead=0.08):
     return np.stack((np.sin(up), -np.cos(up), ahead + 0 * up), -1) * np.asarray(bent)[..., None]
 
 
+def beside_hips(body, s):
+    """where a hand on the hip lies, as the hips see it"""
+    return np.array([WAY[s] * (body.c.points[body.on("hips"), 0].max() + 0.02), body.trunk(0.097) - body.at("hips")[1], 0.02])
+
+
 def bent_arm(body, upper, fore):
     """the wrist of an arm whose two bones point these ways (outwards, up, ahead)"""
     a, b = body.long("upper_arm_l", "forearm_l"), body.long("forearm_l", "hand_l")
@@ -237,13 +242,6 @@ def stands(body, fps, seconds, loop=False, much=1.0):
         p.arms[s].v, p.arms[s].heavy = hang(body, 0.06 + 0 * p.t, 0.26, 0.13), 0.9
     p.alive(much, max(1, round(seconds / 4)))
     return p
-
-
-def go(p, s, what, *keys):
-    """the wrist (or anything else of an arm) goes from place to place"""
-    a = p.arms[s]
-    new = p.key(*keys)
-    setattr(a, what, new + (getattr(a, what) - getattr(a, what)[0]) if what == "v" else new)
 
 
 @rule("wave", "Wave")
@@ -454,7 +452,7 @@ def jump(body, fps, high=0.24):
     p.balance = 1 - ramp((p.t - 0.68) / 0.2) + ramp((p.t - land - 0.05) / 0.35)
     p.pelvis[:, 0], p.trunk[:, 0] = 0.42 * crouch + 0.30 * soften, p.trunk[:, 0] + 0.30 * crouch + 0.22 * soften - 0.05 * air
     p.head[:, 0] -= 0.30 * crouch + 0.20 * soften
-    swing = p.key((0, 0.1, 0.06), (0.60, 0.64, -0.66), (off + 0.05, off + 0.12, 2.2), (land + 0.05, 0.75), (land + 0.9, 0.06))
+    swing = p.key((0, 0.1, 0.06), (0.60, 0.64, -0.54), (off + 0.05, off + 0.12, 2.2), (land + 0.05, 0.75), (land + 0.9, 0.06))
     for s in SIDES:
         g, a = p.legs[s], p.arms[s]
         g.at[:, 1] = np.where(air, 4 * high * u * (1 - u) + 0.05 * k * np.sin(np.pi * u) ** 2, 0)
@@ -493,7 +491,7 @@ def lunge(body, fps, seconds=5.6, long=0.70, deep=0.35):
         w = ramp((u - 0.20) / 0.26) - ramp((u - 0.54) / 0.26)
         g.at[:, 2], g.at[:, 1] = long * k * ahead, 0.07 * k * air
         g.pitch -= 0.20 * air
-        o.pitch += 0.85 * w
+        o.pitch += 0.95 * w
         p.hips[:, 1] -= deep * k * w + 0.05 * k * ahead
         p.hips[:, 2] += 0.5 * long * k * ahead
         p.hips[:, 0] += -WAY[s] * 0.05 * k * air
@@ -501,7 +499,7 @@ def lunge(body, fps, seconds=5.6, long=0.70, deep=0.35):
     for s in SIDES:
         a = p.arms[s]
         hold(p, s, (0, 1, 0), (-WAY[s] * 0.35, -0.55, 0.75), (WAY[s], 0.3, 0.2), np.ones(p.n), 0.3)
-        a.near = [("hips", (WAY[s] * (body.c.points[body.on("hips"), 0].max() + 0.02), 0.045 * k, 0.02), np.ones(p.n))]
+        a.near = [("hips", beside_hips(body, s), np.ones(p.n))]
         a.elbow[:] = [1.0, 0.1, -0.35]
     return p
 
@@ -522,23 +520,23 @@ def tree(body, fps, coming=3.0, stays=6.0, going=2.8):
     side = body.at("thigh_l")[0]
     calf = body.long("thigh_l", "shin_l") + 0.42 * body.long("shin_l", "foot_l")
     flat = np.array([0, -0.985, 0.02])
-    inside = np.array([-(2 * side - 0.140 * k), -calf, 0.02 * k]) / L
+    inside = np.array([-(2 * side - 0.180 * k), -calf, 0.02 * k]) / L
     g.free, g.v = ramp(np.clip(up * 4, 0, 1)), flat + (inside - flat) * up[:, None] + np.outer(np.sin(np.pi * up), [0.05, 0, 0.12])
     g.knee = np.array([0.1, 0, 1.0]) + np.outer(up, [0.9, 0, -0.72])
-    g.point, g.least = 0.25 + 0.55 * up, np.full(p.n, body.at("foot_l")[1] + 0.002) + 0.05 * k * np.clip(up * 3, 0, 1)
+    g.point, g.least = 0.10 + 0.70 * up**2, np.full(p.n, body.at("foot_l")[1] + 0.002) + 0.14 * k * np.clip(up * 2.5, 0, 1)
     p.pelvis[:, 2] -= 0.05 * up
     p.alive(0.5, round(stays / 4))
     for s in SIDES:
         arm = p.arms[s]
         arm.v, arm.heavy = hang(body, 0.06 + 0 * p.t, 0.26, 0.13 + 0.35 * np.sin(np.pi * np.clip(up, 0, 1)) ** 2), 0.9
         hold(p, s, (0, 1, 0), (-WAY[s] * 0.25, 0.95, 0.15), (WAY[s], 0.2, 0.1), palms, 0.03)
-        arm.near = [("chest", np.array([WAY[s] * 0.012, 0.08, 0.215]) * k, palms)]
+        arm.near = [("chest", body.front("chest", WAY[s] * 0.012, 0.56, 0.063), palms)]
         arm.elbow = np.array([0.95, -0.35, 0.1]) * palms[:, None]
     return p
 
 
 @rule("yoga_warrior", "Warrior pose")
-def warrior(body, fps, coming=3.2, stays=6.0, going=3.0, wide=0.36):
+def warrior(body, fps, coming=3.2, stays=6.0, going=3.0, wide=0.31):
     """a wide stance, one knee bent, the arms level"""
     p = Puppet(body, coming + stays + going, fps)
     a, b, k, end = coming, coming + stays, p.size, p.seconds
@@ -558,8 +556,8 @@ def warrior(body, fps, coming=3.2, stays=6.0, going=3.0, wide=0.36):
         arm.v = hang(body, 0.06, 0.26, 0.13) * (1 - w[:, None]) + spread(1.57, 0.97, 0.0) * w[:, None]
         arm.grip = RELAXED * (1 - 0.85 * w)
     out = p.key((0, 0.2, 0), (1.35, end - 1.45, 1), (end - 0.25, 0))
-    p.hips[:, 1] = -0.10 * k * out - 0.13 * k * w
-    p.hips[:, 0] += 0.13 * k * w
+    p.hips[:, 1] = -0.10 * k * out - 0.11 * k * w
+    p.hips[:, 0] += 0.10 * k * w
     p.head[:, 1] = 1.05 * w
     p.alive(0.4, round(stays / 4))
     return p
@@ -605,6 +603,7 @@ def step_over(body, fps, ahead=0.65, up=0.125, edge=0.56):
         p.arms[s].v = hang(body, 0.20 * np.sin(np.pi * u) ** 2 + 0.06, 0.35, 0.22 + 0.25 * np.sin(np.pi * p.t / p.seconds) ** 2)
         g.knee[:] = [0.25, 0, 1]
     p.hips[:, 1] = up * p.key((0, 1.3, 0), (2.7, 1)) - 0.05 * k * p.key((0, 0.2, 0), (0.6, 2.8, 1), (3.3, 0))
-    p.pelvis[:, 0] = -0.10 * p.key((0, 0.2, 0), (0.8, 2.5, 1), (3.2, 0))
+    p.pelvis[:, 0] = p.key((0, 0.2, 0), (0.8, 1.2, -0.06), (1.9, 2.4, 0.30), (3.2, 0))
+    p.trunk[:, 0] = p.trunk[:, 0] + p.key((0, 1.2, 0), (1.9, 2.4, 0.10), (3.2, 0))
     p.about["ends"] = [0.0, up, ahead]
     return p

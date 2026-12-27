@@ -1,6 +1,7 @@
 """A character as the repairs need it: all pictures of a movement at once, the soles of its feet, and parts of its skin."""
 
 import numpy as np
+from scipy.interpolate import RegularGridInterpolator
 from scipy.sparse import csr_matrix
 from scipy.spatial import ConvexHull
 
@@ -181,12 +182,39 @@ class Body:
             return (self.at(f"middle_1_{s}") - hand) * 0.75 + np.array([0, -0.012, 0])
         return np.array([WAY[s] * 0.075 * self.tall, -0.012, 0])
 
+    def crown(self):
+        """how high the top of the head is above its joint"""
+        return float(self.c.points[self.on("head"), 1].max() - self.at("head")[1])
+
     def mouth(self):
-        """from the joint of the head"""
-        x, h, tall = self.c.points[self.on("head")], self.at("head"), self.c.height
-        y = -0.012 * tall
-        near = x[(np.abs(x[:, 1] - h[1] - y) < 0.012 * tall) & (np.abs(x[:, 0]) < 0.02 * tall), 2]
-        return np.array([0, y, near.max() - h[2] if len(near) else 0.06 * tall])
+        """from the joint of the head. The joints of heads lie at very different places, so it is measured from the top"""
+        x, h = self.c.points[self.on("head")], self.at("head")
+        wide = np.abs(x[:, 0] - h[0]).max()
+        y = self.crown() - 1.99 * wide  # usual proportions of a head
+        near = x[(np.abs(x[:, 1] - h[1] - y) < 0.24 * wide) & (np.abs(x[:, 0] - h[0]) < 0.4 * wide), 2]
+        return np.array([0, y, near.max() - h[2] if len(near) else 1.3 * wide])
+
+    def trunk(self, high):
+        """a height in the common pose: 0 at the joints of the hips, 1 at the neck"""
+        low = self.at("thigh_l")[1]
+        return low + np.asarray(high, float) * (self.at("neck")[1] - low)
+
+    def front(self, role, x, high, room=0.012):
+        """places in front of the trunk, `room` metres from its skin, as the bone of this role sees them. x: metres to the left; high: see trunk"""
+        if not hasattr(self, "chart"):  # how far the skin comes ahead, on a grid
+            X, arms = self.c.points, np.concatenate([self.on(f"upper_arm_{s}", below=True) for s in SIDES])
+            i = np.setdiff1d(np.arange(len(X)), np.concatenate((arms, self.on("head", below=True))))
+            wide, highs = np.linspace(-0.15, 0.15, 13), np.linspace(-0.1, 0.9, 21)
+            z = np.zeros((13, 21))
+            for a, u in enumerate(wide):
+                for b, y in enumerate(self.trunk(highs)):
+                    near = i[(np.abs(X[i, 0] - u) < 0.03) & (np.abs(X[i, 1] - y) < 0.03)]
+                    z[a, b] = X[near, 2].max() if len(near) else np.nan
+            z = np.where(np.isnan(z), np.nanmin(z), z)
+            self.chart = RegularGridInterpolator((wide, highs), z, bounds_error=False, fill_value=None)
+        x, high = np.broadcast_arrays(np.asarray(x, float), np.asarray(high, float))
+        z = self.chart(np.stack((np.clip(x, -0.15, 0.15), np.clip(high, -0.1, 0.9)), -1)).reshape(x.shape)
+        return np.stack((x, self.trunk(high), z + room), -1) - self.at(role)
 
     def arm(self, s):
         return self.long(f"upper_arm_{s}", f"forearm_{s}") + self.long(f"forearm_{s}", f"hand_{s}")

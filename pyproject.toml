@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuralmotion"
+version = "0.1.0"
+description = "Clean, looped, ready to blend character animation: made by rules, from a sentence, or repaired from BVH and glTF"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "neural-character-engine @ git+https://github.com/DragonLord1998/NeuralCharacterEngine"]
+
+[project.scripts]
+neuralmotion = "neuralmotion.__main__:main"
+
+[tool.setuptools]
+packages = ["neuralmotion", "neuralmotion.motions"]
+package-dir = { "neuralmotion.motions" = "motions" }
+package-data = { "neuralmotion" = ["show.html"], "neuralmotion.motions" = ["*.json", "LICENSE.txt"] }
+
+[tool.ruff]
+line-length = 150

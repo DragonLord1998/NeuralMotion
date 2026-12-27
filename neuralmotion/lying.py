@@ -105,7 +105,7 @@ def sleep(p, w, spot, down):
     p.head[:, 1] += w * (0.22 + 0.03 * p.wave(1))
     a = p.arms["r"]
     hold(p, "r", spot, [0.95, -0.25, 0.1], [0, 0.15, 1], w, 0.25)
-    a.near = [("spine", np.array([-0.03, 0.02 + 0.0, 0.155]) * p.size + np.outer(p.wave(2), [0, 0, 0.004]), w)]
+    a.near = [("spine", p.body.front("spine", -0.03, 0.20) + np.outer(p.wave(2), [0, 0, 0.004]), w)]
     a.elbow = np.array([1.0, -0.3, -0.3]) * w[:, None]
     p.arms["l"].v = p.arms["l"].v + (np.array([0.42, -0.86, 0.02]) - p.arms["l"].v) * w[:, None]
     p.legs["l"].v[:] += np.outer(w, [0.05, 0.02, 0.03])
@@ -150,7 +150,8 @@ def _(p, w, spot, down):
     for s in SIDES:
         a = p.arms[s]
         hold(p, s, spot, [-WAY[s] * 0.95, -0.2, 0.1], [0, 0.15, 1], w, 0.25)
-        a.near = [("spine", np.array([WAY[s] * 0.045, 0.02 if s == "l" else -0.045, 0.165]) * p.size + np.outer(p.wave(2), [0, 0, 0.004]), w)]
+        at = p.body.front("spine", WAY[s] * 0.045, 0.20 if s == "l" else 0.08)
+        a.near = [("spine", at + np.outer(p.wave(2), [0, 0, 0.004]), w)]
         a.elbow = np.array([1.0, -0.3, -0.3]) * w[:, None]
     g = p.legs["r"]
     g.v = g.v + (np.array([0.08, -0.72, 0.13]) - g.v) * w[:, None]
@@ -166,7 +167,7 @@ def _(p, w, spot, down):
     for s in SIDES:
         a = p.arms[s]
         hold(p, s, spot, [WAY[s] * -0.35, 0.95, 0.1], [WAY[s] * 0.65, 0, -0.9], w, 0.4)
-        a.near = [("chest", np.array([WAY[s] * 0.10, 0.02, 0.33]) * p.size, w)]
+        a.near = [("chest", p.body.front("chest", WAY[s] * 0.10, 0.45, 0.19), w)]
         a.elbow = np.array([0.55, -0.85, 0.1]) * w[:, None]
     p.head[:, 0] += 0.46 * w
     p.head[:, 1] += 0.05 * w * line
@@ -188,7 +189,7 @@ def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, sta
     p.hips[:, 2] = (spot[2] - body.at("hips")[2]) * down
     late = np.clip((down - 0.45) / 0.55, 0, 1)
     p.balance = 1 - ramp(late)
-    p.rests = [("seat", spot[1], ramp(np.clip((down - 0.75) / 0.25, 0, 1)))]
+    p.rests = [("ground", spot[1], ramp(np.clip((down - 0.75) / 0.25, 0, 1)))]
     mid = np.sin(np.pi * down) ** 2
     crossed = p.key((0, 2.6, 0), (3.6, b + 0.65, 1), (b + 1.65, 0))
     p.pelvis[:, 0] = 0.12 * mid - 0.12 * (down - crossed)
@@ -204,23 +205,24 @@ def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, sta
         w = crossed if s == "r" else p.key((0, 3.15, 0), (4.25, b + 0.1, 1), (b + 1.1, 0))
         g.free = ramp(np.clip(w * 2.5, 0, 1))
         flat = np.array([0.0, (ankle - spot[1] - 0.09 * k) / body.leg(s), (0.34 * k + body.at("foot_l")[2] - spot[2]) / body.leg(s)])
-        over = np.array([-0.27, -0.035, 0.51]) if s == "l" else np.array([-0.24, -0.035, 0.33])
-        g.v = flat + (over - flat) * w[:, None]
+        over = np.array([-0.27, -0.035, 0.54]) if s == "l" else np.array([-0.24, -0.035, 0.33])
         if bath:
-            over = np.array([0.05, -0.05, 0.93])
-        g.least = spot[1] + 0.075 * k * np.minimum(w * 4, 1) + 1e-3
-        g.knee = np.array([0.14, 0, 1.0]) + (np.array([0.70, 0, 0.70]) - [0.14, 0, 1.0]) * w[:, None] * (not bath)
+            over, flat[0] = np.array([0.07, -0.05, 0.93]), 0.02
+        g.v = flat + (over - flat) * w[:, None]
+        g.least = spot[1] + (0.095 if bath else 0.075) * k * np.minimum(w * (9 if bath else 4), 1) + 1e-3
+        g.knee = np.array([0.14, 0, 1.0]) + (np.array([0.58, 0, 0.80]) - [0.14, 0, 1.0]) * w[:, None] * (not bath)
         g.yaw = g.yaw + 0.2 * mid
         g.point = 0.10 + 0.50 * w
         arm.heavy = 0.9
         arm.v = hang(body, 0.06 + 0.15 * mid, 0.30 + 0.2 * mid, 0.20)
         on = p.key((0, 1.5, 0), (2.4, end - 2.35, 1), (end - 1.5, 0))  # first the floor, then the knees
         knee = p.key((0, 3.2, 0), (a - 0.1, b + 0.05, 1), (b + 0.75, 0))
-        hold(p, s, [WAY[s] * 0.27 * k, spot[1] + 0.03, spot[2] - 0.12 * k], [WAY[s] * 0.75, -0.1, 0.6], [0, 1, 0], on, 0.12)
+        hold(p, s, [WAY[s] * 0.34 * k, spot[1] + 0.04, spot[2] - 0.19 * k], [WAY[s] * 0.75, -0.1, 0.6], [0, 1, 0], on, 0.12)
         arm.near = [(f"shin_{s}", (0, 0.085 * k, 0.055 * k), knee)]
         if bath:
-            arm.goal[:] = np.array([WAY[s] * 0.33, spot[1] / k + 0.42, spot[2] / k - 0.02]) * k
+            arm.goal[:] = np.array([WAY[s] * 0.34, spot[1] / k + 0.38, spot[2] / k + 0.22]) * k
             arm.near = [(f"thigh_{s}", (WAY[s] * 0.05 * k, -0.20 * k, 0.10 * k), knee)]
+            arm.elbow = np.array([0.25, -0.35, -0.9]) * np.maximum(on, knee)[:, None]
         if what == "calm":  # the backs of the hands on the knees
             arm.up = np.stack((WAY[s] * np.sin(np.pi * knee), np.cos(np.pi * knee), 0 * knee), 1)
     p.leans = False
@@ -231,6 +233,9 @@ def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, sta
     elif bath:
         back_ = p.key((0, 3.2, 0), (a, b, 1), (b + 1.1, 0))
         p.pelvis[:, 0] -= 0.62 * back_
+        co, si = np.cos(0.62 * back_), np.sin(-0.62 * back_)
+        for g in p.legs.values():  # the hips lean back, the legs stay down
+            g.v = np.stack((g.v[:, 0], co * g.v[:, 1] + si * g.v[:, 2], co * g.v[:, 2] - si * g.v[:, 1]), 1)
         p.trunk[:, 0] -= 0.05 * back_
         p.head[:, 0] -= 0.05 * back_
         p.head[:, 1] += 0.10 * calm * p.wave(1)

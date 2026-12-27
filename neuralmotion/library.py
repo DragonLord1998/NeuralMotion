@@ -72,7 +72,7 @@ def build(where=None, names=None, character=None, again=False, say=print):
 
     where = Path(where or HERE.parent / "motions")
     where.mkdir(parents=True, exist_ok=True)
-    body = Body(character if character is not None else load())
+    body = Body(character if character is not None else load("sam"))  # Sam is CC0, and so are the files
     rules.every()
     for name in names or sorted(rules.MADE):
         path = where / f"{name}.motion.json"

@@ -12,6 +12,7 @@ from scipy.ndimage import maximum_filter1d
 from . import limbs
 from .body import ARM, LEG, SIDES, WAY, Body
 from .limits import apart, table, together
+from .loops import meet
 from .turns import UP, arc, back, between, frame, heading, quats, ramp, soft, turned, unit, vectors, yaw
 
 X, Y, Z = np.eye(3)
@@ -140,17 +141,41 @@ class Puppet:
                 low = b.under(s, R, P) - self.legs[s].at[:, 1]
                 stands = 1 - ramp(self.legs[s].at[:, 1] / (0.02 * self.size))
                 self.up[s] -= np.where(low < 0, low, low * stands) * (1 - self.legs[s].free)
+                sunk = np.where(self.legs[s].free > 0, np.maximum(-b.under(s, R, P), 0), 0)  # a leg in the air does not go through the floor
+                high = P[:, b.roles[f"foot_{s}"], 1] + soft(sunk, 1.0, self.loop)
+                self.legs[s].least = np.where(sunk > 5e-4, np.maximum(self.legs[s].least, high), self.legs[s].least)
             for part, high, much in self.rests:
                 self.shift[:, 1] += (high - b.lowest(self.skin_of(part), R, P)) * much
+            self.heels(R)
+            self.hands(R, P)
         return R, hips
+
+    def hands(self, R, P):
+        """a hand that reaches down stays on the floor, not in it"""
+        b = self.body
+        for s, g in self.arms.items():
+            if not (g.on.any() and (g.goal[g.on > 0, 1] < 0.3 * self.size).any()):
+                continue
+            if f"palm_{s}" not in b.parts:
+                b.part(f"palm_{s}", b.on(f"hand_{s}", below=True), 160)
+            g.goal[:, 1] += soft(np.maximum(0.003 - b.lowest(f"palm_{s}", R, P), 0) * (g.on > 0) / np.maximum(g.on, 0.25), 1.0, self.loop)
+
+    def heels(self, R):
+        """what the ankle cannot bend any more the heel does: it comes up, as in a deep squat"""
+        c = self.body.roles
+        axis, low, high = table("foot_l")
+        for s, g in self.legs.items():
+            bent = apart(back(R[:, c[f"shin_{s}"]]) @ R[:, c[f"foot_{s}"]], axis)[:, 0]
+            up = np.maximum(low[0] + 0.03 - bent, 0) - np.maximum(bent - high[0] + 0.03, 0) * ramp(g.at[:, 1] / (0.05 * self.size))
+            g.pitch = g.pitch + soft(up, 1.5, self.loop) * (1 - g.free)
 
     def skin_of(self, part):
         b = self.body
         if part not in b.parts:
             y = b.c.points[:, 1]
-            if part == "seat":
+            if part in ("seat", "ground"):
                 i = b.on("hips", "spine", "thigh_l", "thigh_r")
-                i = i[y[i] > 0.84 * b.at("thigh_l")[1]]  # further down the thighs slope
+                i = i[y[i] > (0.93 if part == "seat" else 0.70) * b.at("thigh_l")[1]]  # on a seat the thighs further ahead slope down
             elif part == "back":
                 i = b.on("hips", "spine", "chest")
             else:
@@ -243,11 +268,11 @@ class Puppet:
         if g.room is not None:  # turning round: the knee follows the foot, the hip does most of it
             pole = 0.3 * pole + 0.7 * np.einsum("nab,nb->na", yaw(g.room), unit(g.knee * side))
         K, E = limbs.bend(P[:, a], P[:, k], P[:, e], goal, 0.9985, pole)
-        rest = frame(-Y, Z).T
+        rest = frame(-Y, -X).T
         d = unit(E - P[:, a])
-        pole = unit(pole - d * (pole * d).sum(-1, keepdims=True))
+        hinge = np.cross(d, unit(pole - d * (pole * d).sum(-1, keepdims=True)))
         for j, way in ((a, K - P[:, a]), (k, E - K)):
-            b.turn(R, j, frame(way, pole) @ rest @ back(R[:, j]))
+            b.turn(R, j, frame(way, hinge) @ rest @ back(R[:, j]))
         loose = R[:, k] @ turned(g.point[:, None] * X)
         b.turn(R, e, between(T, loose, g.free) @ back(R[:, e]))
         if f"toes_{s}" in c:  # they stay on the floor when the heel comes up
@@ -300,6 +325,9 @@ class Puppet:
             W = S + free
             if on.any():
                 W = W + (goal - palm - W) * on[:, None]
+                # on the way to the head it goes round the shoulder, not through it
+                wide = 4 * on * (1 - on) * ramp((goal[:, 1] - S[:, 1] + 0.10) / 0.2) * 0.30 * L
+                W = W + np.einsum("nab,b->na", C, unit(np.array([way * 0.35, -0.10, 0.94]))) * wide[:, None]
             u = unit(np.einsum("nba,nb->na", C, W - S))  # where the hand is, as the chest sees it
             if f"collar_{s}" in c:  # the shoulder goes up and ahead with the arm
                 k = c[f"collar_{s}"]
@@ -312,12 +340,13 @@ class Puppet:
             u = unit(np.einsum("nba,nb->na", C, W - S))
             pole = np.einsum("nab,nb->na", arc(np.broadcast_to(-Y, u.shape), u), np.broadcast_to(-Z, u.shape))
             pole = np.einsum("nab,nb->na", turned(u * (way * g.swivel)[:, None]), pole)
-            pole = np.einsum("nab,nb->na", C, pole + 4 * g.elbow * side)
+            high = np.minimum(3 * np.linalg.norm(g.elbow, axis=1), 1) * ramp(u[:, 1] / 0.3)  # above the shoulder only what was asked for counts
+            pole = np.einsum("nab,nb->na", C, pole * (1 - high)[:, None] + 4 * g.elbow * side)
             E, Q = limbs.bend(S, P[:, j[1]], P[:, j[2]], W, 0.997, pole)
             d = unit(Q - S)
             pole = unit(pole - d * (pole * d).sum(-1, keepdims=True))
-            rest = frame(way * X, -Z).T
-            upper, fore = frame(E - S, pole) @ rest, frame(Q - E, pole) @ rest
+            rest, hinge = frame(way * X, way * Y).T, np.cross(d, pole)  # a folded arm may point along the pole, but never along its hinge
+            upper, fore = frame(E - S, hinge) @ rest, frame(Q - E, hinge) @ rest
             line = way * X  # the arm in the common pose
             own = turned((-way * g.twist)[:, None] * line) @ turned((-way * g.wide)[:, None] * Y) @ turned((-way * g.flex)[:, None] * Z)
             H = fore @ own
@@ -380,7 +409,7 @@ class Puppet:
         q = quats(R[:, [b.roles[r] for r in roles]])
         self.about["feet"] = self.standing()
         parts = {k: [int(round(x * self.fps)) for x in v] for k, v in self.parts.items()}
-        return Motion(roles, q, hips / b.tall, self.fps, self.loop, self.name, parts, dict(self.about))
+        return meet(Motion(roles, q, hips / b.tall, self.fps, self.loop, self.name, parts, dict(self.about)))
 
 
 __all__ = ["Puppet", "heading"]

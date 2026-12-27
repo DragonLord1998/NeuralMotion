@@ -121,7 +121,7 @@ def do_show(args):
     from . import show
     from .library import library
 
-    known = library()
+    known = {} if args.files and all(Path(f).exists() for f in args.files) else library()
     files = [known.get(f, f) for f in args.files] or list(known.values())
     if missing := [f for f in files if not Path(f).exists()]:
         raise FileNotFoundError(f"there is no movement and no file {', '.join(missing)}")
@@ -147,7 +147,7 @@ def main(words=None):
     def add(name, do, text, target=None):
         q = every.add_parser(name, help=text, description=text)
         q.set_defaults(do=do)
-        q.add_argument("--character", help="a .glb or .vrm file; without it the example character, or a plain figure")
+        q.add_argument("--character", help="a .glb or .vrm file, alex, or sam; without it an example character, or a plain figure")
         return q
 
     def of_file(q):

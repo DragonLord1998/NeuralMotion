@@ -7,3 +7,8 @@ node_modules/
 private/
 *.key
 .env
+
+examples/*.html
+build/
+dist/
+*.egg-info/

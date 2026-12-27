@@ -116,14 +116,21 @@ def outwards(x, f):
     return unit(n[same])
 
 
-def example():
-    """where the free example character lies: named by NEURAL_CHARACTER, or in a copy of NeuralCharacterEngine. None if there is none"""
-    near = [os.environ.get("NEURAL_CHARACTER"), Path(nce.__file__).parents[1] / "examples" / "alex.glb", Path(nce.__file__).parent / "alex.glb"]
-    here = Path(__file__).resolve().parents[2] / "NeuralCharacterEngine" / "examples" / "alex.glb"
-    return next((str(p) for p in [*near, here] if p and Path(p).exists()), None)
+def example(name=None):
+    """where an example character lies: "alex", or "sam" (CC0). Without a name the one that NEURAL_CHARACTER names, then Alex, then Sam.
+    They are looked for in a copy of NeuralCharacterEngine. None if there is none"""
+    if name is None and Path(os.environ.get("NEURAL_CHARACTER", " ")).is_file():
+        return os.environ["NEURAL_CHARACTER"]
+    beside = Path(__file__).resolve().parents[2] / "NeuralCharacterEngine" / "examples"
+    folders = (Path(nce.__file__).parents[1] / "examples", Path(nce.__file__).parent, beside)
+    return next((str(f / f"{n}.glb") for n in ([name] if name else ["alex", "sam"]) for f in folders if (f / f"{n}.glb").is_file()), None)
 
 
 def load(path=None):
-    """a character from a file; without one the example character; without that the plain figure"""
+    """a character from a file, or an example by its name; without anything an example character; without that the plain figure"""
+    if path in ("alex", "sam"):
+        name, path = path, example(path)
+        if path is None:
+            raise FileNotFoundError(f"{name}.glb lies in the examples of NeuralCharacterEngine; clone it next to this repo")
     path = path or example()
     return nce.load(path) if path else figure()

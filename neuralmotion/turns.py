@@ -98,8 +98,8 @@ def spans(on, least=3, loop=False):
     if on.all() or not on.any():
         return [(0, n)] if on.all() else []
     shift = 0
-    if loop:  # begin where nothing is on, so that no stretch is cut in two
-        shift = int(np.argmin(on))
+    if loop:  # begin right after a stretch, so that no stretch and no gap is cut in two
+        shift = int(np.argmax(~on & np.roll(on, 1)))
         on = np.roll(on, -shift)
     for value in (False, True):  # first the gaps, then the stretches
         edge = np.flatnonzero(np.diff(np.r_[-1, on.astype(int), -1]))

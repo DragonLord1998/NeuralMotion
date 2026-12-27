@@ -61,6 +61,20 @@ def close(motion, a, b):
     return Motion(bones, quats(M[:n]), hips[:n], motion.fps, True, motion.name, {}, about)
 
 
+def meet(motion, wide=0.6):
+    """the pictures round the end of the inner loop are bent a little, so that it ends exactly as it began. For movements that are nearly so"""
+    if "loop" not in motion.parts:
+        return motion
+    a, b = motion.parts["loop"]
+    M, hips, w = matrices(motion.turns), motion.hips.copy(), max(2, int(wide * motion.fps))
+    off, shift = vectors(M[a] @ back(M[b])), hips[a] - hips[b]
+    i = np.arange(max(b - w, a + 1), min(b + w, len(M) - 1))
+    f = ramp(1 - np.abs(i - b) / w)
+    M[i] = turned(off[None] * f[:, None, None]) @ M[i]
+    hips[i] += shift * f[:, None]
+    return Motion(motion.bones, quats(M), hips, motion.fps, False, motion.name, motion.parts, motion.about)
+
+
 def bump(t, n):
     """nothing at both ends, but going down at the first and up at the last one: closes a difference in speed of 1 a picture"""
     a, b = np.clip(1 - t / 0.25, 0, 1), np.clip(1 - (1 - t) / 0.25, 0, 1)

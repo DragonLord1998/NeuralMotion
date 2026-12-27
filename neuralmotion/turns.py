@@ -79,6 +79,27 @@ def ramp(t):
     return t * t * t * (10 + t * (6 * t - 15))
 
 
+def course(t, *marks):
+    """a way through marks (time, place, speed, acceleration), without a jump in any of the three"""
+    t = np.asarray(t, float)
+    out = np.where(t < marks[0][0], marks[0][1], marks[-1][1]).astype(float)
+    for (a, p, v, f), (b, q, w, g) in zip(marks, marks[1:]):
+        k, d = (t >= a) & (t <= b), b - a
+        u, v, w, f, g = (t[k] - a) / d, v * d, w * d, f * d * d, g * d * d
+        far = q - p - v - f / 2
+        gain, turn = w - v - f, g - f
+        out[k] = p + u * (
+            v + u * (f / 2 + u * (10 * far - 4 * gain + turn / 2 + u * (-15 * far + 7 * gain - turn + u * (6 * far - 3 * gain + turn / 2))))
+        )
+    return out
+
+
+def above(x, least, wide=0.02):
+    """the larger of the two, without a corner where they cross; within `wide` of it a little more"""
+    d = np.maximum(wide - np.abs(x - least), 0)
+    return np.maximum(x, least) + d * d / (4 * wide)
+
+
 def soft(x, wide, loop=False):
     """smooths over `wide` pictures. The ends of a plain movement keep their value and direction; a loop has no ends"""
     x = np.asarray(x, float)

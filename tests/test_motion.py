@@ -284,6 +284,35 @@ def test_library():
     )
 
 
+# here feet strike the floor and arms swing: (feet and shins, everything else), in g. Elsewhere nobody is in a hurry
+LIVELY = dict(jump=(11, 10), jump_joy=(11, 10), jog=(11, 5), walk_brisk=(10, 6), walk=(8, 4), jumping_jack=(5, 5), exercise_jog=(5, 4))
+QUIET = 4, 4
+
+
+def test_no_jolts():
+    """thirty moments a second, also between the pictures: no joint is thrown about, and no single picture lies beside the others"""
+    m = nm.get("idle_calm")
+    turns = m.turns.copy()
+    turns[50, m.bones.index("upper_arm_r")] = quats(turn([1, 0, 0], np.radians(8)) @ matrices(turns[50, m.bones.index("upper_arm_r")]))[0]
+    bad = nm.jolts(Motion(m.bones, turns, m.hips, m.fps, m.loop, m.name, m.parts, m.about), SAM)
+    print(f"      an upper arm that is 8 degrees off in one picture: {max(bad.values()):.0f} g; without it {max(nm.jolts(m, SAM).values()):.1f} g")
+    assert max(bad.values()) > max(QUIET)  # so the limits below would find it
+    alex = Body(figure.load("alex"))
+    most = {}
+    for body, names in ((SAM, list(nm.library())), (alex, [*LIVELY, "bed_sleep", "floor_sit", "sofa_sit", "drawer_low", "mop_floor"])):
+        for name in names:
+            g = nm.jolts(nm.get(name), body)
+            feet = max(v for k, v in g.items() if k.startswith(("shin", "foot", "toes")))
+            rest = max(v for k, v in g.items() if not k.startswith(("shin", "foot", "toes")))
+            a, b = LIVELY.get(name, QUIET)
+            assert feet < a and rest < b, (name, "Alex" if body is alex else "Sam", list(g.items())[:4])
+            kind = "strike the floor" if name in LIVELY else "all others"
+            old = most.get(kind, (0, "", 0, ""))
+            most[kind] = (*max(old[:2], (feet, name)), *max(old[2:], (rest, name)))
+    for kind, (feet, a, rest, b) in most.items():
+        print(f"      {kind}: feet and shins at most {feet:.1f} g ({a}), other joints {rest:.1f} g ({b})")
+
+
 def test_other_bodies():
     """both hands before the chest, on bodies that differ exactly there"""
     others = {"Alex": figure.load("alex"), "tall, heavy": figure.variant(SAM.c, 1.12, 1.04, 0.035), "plain figure": figure.figure()}

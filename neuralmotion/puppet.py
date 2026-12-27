@@ -13,7 +13,7 @@ from . import limbs
 from .body import ARM, LEG, SIDES, WAY, Body
 from .limits import apart, table, together
 from .loops import meet, tied
-from .turns import UP, arc, back, between, frame, heading, quats, ramp, soft, turned, unit, vectors, yaw
+from .turns import UP, above, arc, back, between, frame, heading, quats, ramp, soft, turned, unit, vectors, yaw
 
 X, Y, Z = np.eye(3)
 D = np.pi / 180
@@ -125,7 +125,7 @@ class Puppet:
     # ---- the pose ----
     def solve(self, rounds=5):
         b, n = self.body, self.n
-        self.shift = np.zeros((n, 3))
+        self.shift, lies = np.zeros((n, 3)), [0.0] * len(self.rests)
         for k in range(rounds):
             R, hips = self.pose()
             P = b.places(R, hips)
@@ -144,8 +144,9 @@ class Puppet:
                 sunk = np.where(self.legs[s].free > 0, np.maximum(-b.under(s, R, P), 0), 0)  # a leg in the air does not go through the floor
                 high = P[:, b.roles[f"foot_{s}"], 1] + soft(sunk, 1.0, self.loop)
                 self.legs[s].least = np.where(sunk > 5e-4, np.maximum(self.legs[s].least, high), self.legs[s].least)
-            for part, high, much in self.rests:
-                self.shift[:, 1] += (high - b.lowest(self.skin_of(part), R, P)) * much
+            for i, (part, high, much) in enumerate(self.rests):  # the whole way down to it, of which `much` is gone, however many rounds
+                lies[i] = lies[i] * much + high - b.lowest(self.skin_of(part), R, P)
+            self.shift[:, 1] = sum(way * much for way, (*_, much) in zip(lies, self.rests))
             self.heels(R)
             self.hands(R, P)
         return R, hips
@@ -196,6 +197,7 @@ class Puppet:
         home = b.at("hips") * [1, 0, 1]
         hips = hips + np.einsum("nab,b->na", F, home)
         hips = hips - UP * self.dip(R, hips)[:, None]
+        hips = hips + UP * self.knees(R, hips)[:, None]
         P = b.places(R, hips)
         for s in SIDES:
             self.leg(s, R, P, A)
@@ -255,6 +257,21 @@ class Puppet:
         w = self.gentle  # a little before it is needed
         return soft(maximum_filter1d(need, int(4 * w) | 1, mode="wrap" if self.loop else "nearest"), w, self.loop)
 
+    def knees(self, R, hips):
+        """the hips give way by millimetres where a leg is almost straight. A knee would jerk there: 2 mm less from hip to ankle move it by 2 cm"""
+        b, up, sure = self.body, np.zeros(self.n), np.full(self.n, 1e-6)
+        for s, g in self.legs.items():
+            d = hips + np.einsum("nab,b->na", R[:, b.roles["hips"]], b.at(f"thigh_{s}") - b.at("hips")) - self.ankle(s)[0]
+            to = limbs.supple(0 * d, d, b.leg(s), 0.9985, 1.5, self.loop)
+            long, flat = (to * to).sum(1), (d[:, ::2] ** 2).sum(1)
+            out = 1 - np.clip((d * d).sum(1) / b.leg(s) ** 2, 0, 0.997)
+            much = (1 - g.free) / out**2  # the straighter leg says how much
+            up += much * (np.sqrt(np.maximum(long - flat, 0.04 * long)) - d[:, 1])
+            sure += much
+        for *_, much in self.rests:
+            up = up * (1 - much)
+        return up / sure
+
     def leg(self, s, R, P, A):
         b, g, c = self.body, self.legs[s], self.body.roles
         a, k, e = (c[f"{r}_{s}"] for r in LEG)
@@ -262,11 +279,13 @@ class Puppet:
         stands, T, M = self.ankle(s)
         w = g.free[:, None]
         goal = stands * (1 - w) + (P[:, a] + np.einsum("nab,nb->na", A, g.v * side) * L) * w
-        goal[:, 1] = np.where(g.least > 0, np.maximum(goal[:, 1], g.least), goal[:, 1])
+        goal[:, 1] = np.where(g.least > 0, above(goal[:, 1], g.least, 0.02 * self.size), goal[:, 1])
         own = unit(np.einsum("nba,nb->na", A, goal - P[:, a]))  # the knee goes along when the leg swings forwards or up
         pole = np.einsum("nab,nb->na", A, np.einsum("nab,nb->na", arc(np.broadcast_to(-Y, own.shape), own), unit(g.knee * side)))
         if g.room is not None:  # turning round: the knee follows the foot, the hip does most of it
             pole = 0.3 * pole + 0.7 * np.einsum("nab,nb->na", yaw(g.room), unit(g.knee * side))
+        if g.free.any():  # a foot in the air may come a little nearer instead
+            goal = goal + (limbs.supple(P[:, a], goal, L, 0.9985, 1.5, self.loop) - goal) * w
         K, E = limbs.bend(P[:, a], P[:, k], P[:, e], goal, 0.9985, pole)
         rest = frame(-Y, -X).T
         d = unit(E - P[:, a])
@@ -276,7 +295,7 @@ class Puppet:
         loose = R[:, k] @ turned(g.point[:, None] * X)
         b.turn(R, e, between(T, loose, g.free) @ back(R[:, e]))
         if f"toes_{s}" in c:  # they stay on the floor when the heel comes up
-            air = np.maximum(ramp(g.at[:, 1] / (0.05 * self.size)), g.free)
+            air = np.maximum(ramp(g.at[:, 1] / (0.09 * self.size)), g.free)  # lower than that they are still bent up
             flat = M @ turned(np.minimum(g.pitch, 0)[:, None] * X)
             b.turn(R, c[f"toes_{s}"], between(flat, R[:, e], air) @ back(R[:, c[f"toes_{s}"]]))
 
@@ -325,8 +344,9 @@ class Puppet:
             W = S + free
             if on.any():
                 W = W + (goal - palm - W) * on[:, None]
-                # on the way to the head it goes round the shoulder, not through it
-                wide = 4 * on * (1 - on) * ramp((goal[:, 1] - S[:, 1] + 0.10) / 0.2) * 0.30 * L
+                # on the way to the head it goes round the shoulder, not through it: above it in the room, and also for somebody who lies
+                high = ramp((goal[:, 1] - S[:, 1] + 0.10) / 0.2) * ramp((((goal - S) * C[:, :, 1]).sum(1) + 0.10) / 0.2)
+                wide = 4 * on * (1 - on) * high * 0.30 * L
                 W = W + np.einsum("nab,b->na", C, unit(np.array([way * 0.35, -0.10, 0.94]))) * wide[:, None]
             u = unit(np.einsum("nba,nb->na", C, W - S))  # where the hand is, as the chest sees it
             if f"collar_{s}" in c:  # the shoulder goes up and ahead with the arm
@@ -340,8 +360,11 @@ class Puppet:
             u = unit(np.einsum("nba,nb->na", C, W - S))
             pole = np.einsum("nab,nb->na", arc(np.broadcast_to(-Y, u.shape), u), np.broadcast_to(-Z, u.shape))
             pole = np.einsum("nab,nb->na", turned(u * (way * g.swivel)[:, None]), pole)
-            high = np.minimum(3 * np.linalg.norm(g.elbow, axis=1), 1) * ramp(u[:, 1] / 0.3)  # above the shoulder only what was asked for counts
-            pole = np.einsum("nab,nb->na", C, pole * (1 - high)[:, None] + 4 * g.elbow * side)
+            high = ramp(2 * np.linalg.norm(g.elbow, axis=1)) * ramp(u[:, 1] / 0.3)  # above the shoulder only what was asked for counts
+            pole = unit(pole * (1 - high)[:, None] + 4 * g.elbow * side)
+            pole = soft(pole - u * (pole * u).sum(-1, keepdims=True), 1.5, self.loop)  # where the elbow points along the arm its side is unsure
+            pole = np.einsum("nab,nb->na", C, pole)
+            W = limbs.supple(S, W, L, 0.997, 1.5, self.loop)
             E, Q = limbs.bend(S, P[:, j[1]], P[:, j[2]], W, 0.997, pole)
             d = unit(Q - S)
             pole = unit(pole - d * (pole * d).sum(-1, keepdims=True))

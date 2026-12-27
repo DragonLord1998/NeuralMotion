@@ -62,7 +62,7 @@ def sit(body, fps, seat=None, touch=None, at=CHAIR, what="rest", lean=0.0, comin
     k = p.size
     away = max(0.0, -spot[2] - 0.47 * k)
     away = away if away > 0.05 else 0.0
-    wait = 0.45 if away else 0.0
+    wait = 0.60 if away else 0.0
     down = p.key((0, 0.15 + wait, 0), (a - 0.9, b + 0.30, 1), (p.seconds - 0.45 - wait, 0))
     rest = p.key((0, 0.9, 0), (a - 0.85, b + 0.35, 1), (b + 1.15, 0))
     there = p.key((0, a - 1.5, 0), (a - 0.1, b + 0.05, 1), (b + 1.1, 0))  # leaning, hands
@@ -88,8 +88,8 @@ def sit(body, fps, seat=None, touch=None, at=CHAIR, what="rest", lean=0.0, comin
         g.lap = there.copy()
         g.grip[:] = RELAXED
         if away:  # a step back to a deep seat, and forwards again in the end
-            step(p, s, 0.10 + 0.30 * (s == "l"), -away)
-            step(p, s, p.seconds - 0.95 + 0.38 * (s == "r"), away)
+            step(p, s, 0.25 + 0.32 * (s == "l"), -away)
+            step(p, s, p.seconds - 1.07 + 0.38 * (s == "r"), away)
         h.knee[:] = [0.16, 0, 1]
     p.about["seat"] = [round(float(x), 3) for x in spot]
     ACTS[what](p, there, spot, touch)
@@ -103,7 +103,7 @@ def step(p, s, start, z, long=0.42, x=0.0):
     g.at[:, 0] += x * ramp(u)
     g.at[:, 1] += 0.035 * p.size * np.sin(np.pi * u) ** 2
     g.pitch = g.pitch + 0.22 * np.sin(np.pi * u) ** 2
-    g.load = np.maximum(g.load - 0.47 * soft(((u > 0) & (u < 1)).astype(float), 0.06 * p.fps), 0.03)
+    g.load = np.maximum(g.load - 0.47 * soft(((u > 0) & (u < 1)).astype(float), 0.10 * p.fps), 0.03)  # the weight goes over before the foot leaves
 
 
 def turn_of(p):
@@ -130,8 +130,8 @@ def hold(p, s, at, way, up, w, grip=0.5):
     """a hand at a place of the room: at may change over time"""
     a = p.arms[s]
     a.goal[:] = at
-    a.on, a.lap = np.maximum(a.on, w), a.lap * (1 - w)
-    a.way[:], a.up[:], a.held = way, up, np.maximum(a.held, w)
+    a.on, a.lap = 1 - (1 - a.on) * (1 - w), a.lap * (1 - w)
+    a.way[:], a.up[:], a.held = way, up, 1 - (1 - a.held) * (1 - w)
     a.grip = RELAXED + (np.asarray(grip) - RELAXED) * w
     if not a.elbow.any():
         a.elbow = np.array([0.30, -0.80, -0.35]) * 0.3 * w[:, None]  # it hangs
@@ -269,7 +269,7 @@ def _(p, w, spot, touch):
         a = p.arms[s]
         a.lap = a.lap * (1 - ramp(u * 2.2))
         a.v = a.v + (np.array([0.50, 0.66, 0.05]) - a.v) * u[:, None]
-        a.elbow = np.array([0.9, 0.3, -0.1]) * u[:, None]
+        a.elbow = np.array([0.55, -0.30, -0.75]) * u[:, None]  # never where the hand is, or it would not know its side
         a.grip = RELAXED + 0.45 * u
     p.trunk[:, 0] -= 0.26 * u
     p.head[:, 0] -= 0.30 * u
@@ -347,7 +347,7 @@ def _(p, w, spot, touch):
         at = p.body.front("spine", -WAY[s] * 0.06, 0.50 if s == "l" else 0.10)
         at[2] = ahead  # the hands lie on the cushion, not on the body, and one arm well above the other
         a.near = [("spine", at + np.outer(1 - w, [0, 0, 0.16 * p.size]), w)]  # comes and goes in an arc ahead of the body
-        a.elbow = np.array([0.8, -0.6, 0.0]) * w[:, None]
+        a.elbow = np.array([1.0, -0.35, 0.15]) * w[:, None]
     w = when["r"]
     p.head[:, 2] += 0.16 * w
     p.head[:, 0] += 0.10 * w

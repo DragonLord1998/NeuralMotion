@@ -12,7 +12,7 @@ python -m neuralmotion show
 
 Python 3.10 or newer. The first line only fetches the example characters; without it a plain figure is shown.
 
-A page opens with a character and 120 ready movements. Beside each one it says how far its feet slide, whether anything is in the floor or in the body, and whether a joint goes too far.
+A page opens with a character and 120 ready movements. Beside each one it says how far its feet slide, whether anything is in the floor or in the body, whether a joint goes too far, and how hard the hardest jolt is.
 
 `python -m neuralmotion show --character alex`, or any `.glb` or `.vrm`, shows them on another body.
 
@@ -52,7 +52,7 @@ Good ones to begin with: `walk`, `jog`, `turn_around`, `idle_calm`, `wave`, `cla
 
 There are 120 in all (`python -m neuralmotion list`), 12 MB: standing, walking, exercise, sitting, lying, and using the things of a flat. They have the names that [NeuralHome](https://github.com/DragonLord1998/NeuralHome) uses. What one does for as long as one likes (sitting, sleeping, sweeping) has the parts `in`, `loop` and `out`. 13 names of NeuralHome have no movement of their own yet; for them `get` gives the nearest one and says so in its notes.
 
-They are made for Sam, the CC0 character of NeuralCharacterEngine. Measured on Sam, no foot slides more than 3 mm. 112 of the 120 go nowhere deeper than 2 mm into the floor or the body; the other 8 (`floor_sit`, `floor_calm`, `bath_lie`, `yoga_tree`, `shower_soap`, `hair_brush`, `face_wash`, `low_wipe`) go up to 19 mm. Joints go at most 15° beyond their range (`floor_sit`). The files fit other bodies about as well as movements usually do. `get(name, character)` makes them anew for a body, so that hands end on its own skin and feet on the floor; that takes some seconds.
+They are made for Sam, the CC0 character of NeuralCharacterEngine. Measured on Sam, no foot slides more than 3 mm. 112 of the 120 go nowhere deeper than 2 mm into the floor or the body; the other 8 (`floor_sit`, `floor_calm`, `bath_lie`, `yoga_tree`, `shower_soap`, `hair_brush`, `face_wash`, `low_wipe`) go up to 20 mm. Joints go at most 12° beyond their range (`wardrobe_open`). No single picture lies beside its neighbours: thirty times a second, the hardest acceleration of a joint and of the flesh round it is below 4 g in 115 of them. The other five strike the floor, and there it is the feet and shins: `walk` 6 g, `walk_brisk` 8 g, `jog` 9 g, `jump` and `jump_joy` 10 g. The files fit other bodies about as well as movements usually do. `get(name, character)` makes them anew for a body, so that hands end on its own skin and feet on the floor; that takes some seconds.
 
 How they are made: `rules.py` (standing, walking, exercise), `seats.py`, `lying.py`, `things.py`. Every rule has numbers to turn: `python -m neuralmotion rule walk speed=1.6`, `python -m neuralmotion rule door_open touch=-0.3,1.1,0.6`.
 
@@ -62,14 +62,14 @@ On a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to d
 
 | Test | Before | After |
 | --- | --- | --- |
-| Clean movements, made bad on purpose. Feet slide, mean of the steps (worst step): walking | 19 mm (25) | 4.4 mm (17) |
+| Clean movements, made bad on purpose. Feet slide, mean of the steps (worst step): walking | 19 mm (26) | 4.5 mm (17) |
 | the same, turning round | 24 mm (33) | 0.0 mm (0.0) |
 | the same, squats | 33 mm (39) | 0.0 mm (0.0) |
 | Feet in the floor: walking, turning, squats | 26, 41, 46 mm | 0, 0, 0 mm |
 | Both arms pressed into the hips | 44 mm inside | 0 mm |
 | An elbow bent backwards | 30° beyond its range | 0° |
 | A hand sent to a point in the room | | palm 0.0 mm from it |
-| A loop cut out of a walk: jolt at the seam, against the other pictures | 49 times | 0.3 times |
+| A loop cut out of a walk: jolt at the seam, against the other pictures | 88 times | 0.2 times |
 | End of the inner loop against its start, sitting | | 0.00° |
 | Written as BVH and read again | | at most 0.00° and 2.1 mm off |
 | Read from glTF | | at most 0.00° and 0.3 mm off |
@@ -80,13 +80,13 @@ Raw movements of ARDY were repaired as well, but are not part of this repo. Stan
 
 Ready movements made for other bodies (`python tests/bodies.py`), the worst of 16 movements each:
 
-| Body | Feet slide, worst step | In the floor | Limbs in the body | Joints beyond their range |
-| --- | --- | --- | --- | --- |
-| Sam, 1.66 m | 0.5 mm | 0 mm | 0 mm | 10° (`pick_up`, the heel) |
-| Alex, 1.66 m | 0.6 mm | 0 mm | 17 mm (`cushion_hug`, one picture); 13 mm (`shower_hair`) | 13° (`pick_up`, a shoulder) |
-| Sam made short, 1.43 m | 0.4 mm | 0.1 mm | 43 mm (`door_open`, three pictures); the others below 1 mm | 10° |
-| Sam made tall and heavy, 1.90 m | 0.5 mm | 0 mm | 4 mm (`walk`) | 10° |
-| plain figure without a mesh of its own | 0.4 mm | 0 mm | 9 mm (`cushion_hug`) | 10° |
+| Body | Feet slide, worst step | In the floor | Limbs in the body | Joints beyond their range | Hardest jolt, walking and jogging left out |
+| --- | --- | --- | --- | --- | --- |
+| Sam, 1.66 m | 0.5 mm | 0 mm | 0 mm | 10° (`pick_up`, the heel) | below 4 g |
+| Alex, 1.66 m | 0.6 mm | 0 mm | 9 mm (`shower_hair`), 2 mm (`cushion_hug`) | 9° (`pick_up`) | below 4 g |
+| Sam made short, 1.43 m | 0.4 mm | 0.1 mm | 32 mm (`door_open`); the others 0 | 10° | below 4 g |
+| Sam made tall and heavy, 1.90 m | 0.5 mm | 0 mm | 5 mm (`walk`) | 10° | 6 g (`clap`, `wave`) |
+| plain figure without a mesh of its own | 0.4 mm | 0 mm | 7 mm (`turn_around`) | 10° | below 4 g |
 
 ## Still open
 

@@ -14,7 +14,7 @@ from scipy.interpolate import PchipInterpolator
 
 from .body import SIDES, WAY, Body
 from .puppet import RELAXED, Puppet
-from .turns import ramp, soft, unit
+from .turns import course, ramp, soft, unit
 
 MADE = {}  # name: (function, what it is called, options)
 AHEAD, UPWARDS = (0, 0, 1), (0, 1, 0)
@@ -446,15 +446,18 @@ def jump(body, fps, high=0.24):
     u = np.clip((p.t - off) / fly, 0, 1)
     air = (p.t > off) & (p.t < land)
     rise = 0.085 * k  # on the tips of the feet when it takes off
-    crouch = p.key((0, 0.1, 0), (0.62, 0.66, 1), (off, 0))
-    soften = p.key((0, land - 0.03, 0), (land + 0.22, land + 0.28, 1), (land + 1.05, 0))
-    tip = np.where(p.t <= off, ramp((p.t - 0.72) / (off - 0.72)), np.where(p.t < land, 1, 1 - ramp((p.t - land) / 0.12)))
-    p.hips[:, 1] = -0.27 * k * crouch - 0.21 * k * soften + rise * tip + 4 * high * u * (1 - u)
-    p.balance = np.where(air, 0, 1.0)
+    crouch = p.key((0, 0.1, 0), (0.62, 0.66, 1), (off + 0.04, 0))
+    soften = p.key((0, land - 0.03, 0), (land + 0.26, land + 0.34, 1), (land + 1.15, 0))
+    tip = np.where(p.t <= off, ramp((p.t - 0.72) / (off - 0.72)), np.where(p.t < land, 1, 1 - ramp((p.t - land) / 0.14)))
+    speed = 4 * high / fly  # the legs bring the hips to this speed before the feet leave the floor, and take it away after they are back
+    down, up = -0.27 * k, -0.23 * k
+    before = course(p.t, (0.1, 0, 0, 0), (0.62, down, 0, 0), (0.66, down, 0, 0), (off, rise, speed, -9.81))
+    after = course(p.t, (land, rise, -speed, -9.81), (land + 0.30, up, 0, 1.5), (land + 1.15, 0, 0, 0))
+    p.hips[:, 1] = np.where(p.t <= off, before, np.where(p.t < land, rise + 4 * high * u * (1 - u), after))
     p.balance = 1 - ramp((p.t - 0.68) / 0.2) + ramp((p.t - land - 0.05) / 0.35)
     p.pelvis[:, 0], p.trunk[:, 0] = 0.42 * crouch + 0.30 * soften, p.trunk[:, 0] + 0.30 * crouch + 0.22 * soften - 0.05 * air
     p.head[:, 0] -= 0.30 * crouch + 0.20 * soften
-    swing = p.key((0, 0.1, 0.06), (0.60, 0.64, -0.54), (off + 0.05, off + 0.12, 2.2), (land + 0.05, 0.75), (land + 0.9, 0.06))
+    swing = p.key((0, 0.1, 0.06), (0.56, 0.58, -0.54), (off + 0.09, off + 0.12, 2.1), (land + 0.10, 0.75), (land + 0.9, 0.06))
     for s in SIDES:
         g, a = p.legs[s], p.arms[s]
         g.at[:, 1] = np.where(air, 4 * high * u * (1 - u) + 0.05 * k * np.sin(np.pi * u) ** 2, 0)
@@ -525,7 +528,7 @@ def tree(body, fps, coming=3.0, stays=6.0, going=2.8):
     inside = np.array([-(2 * side - 0.180 * k), -calf, 0.02 * k]) / L
     g.free, g.v = ramp(np.clip(up * 4, 0, 1)), flat + (inside - flat) * up[:, None] + np.outer(np.sin(np.pi * up), [0.05, 0, 0.12])
     g.knee = np.array([0.1, 0, 1.0]) + np.outer(up, [0.9, 0, -0.72])
-    g.point, g.least = 0.10 + 0.70 * up**2, np.full(p.n, body.at("foot_l")[1] + 0.002) + 0.14 * k * np.clip(up * 2.5, 0, 1)
+    g.point, g.least = 0.10 + 0.70 * up**2, np.full(p.n, body.at("foot_l")[1] + 0.002) + 0.14 * k * ramp(np.clip(up * 2.5, 0, 1))
     p.pelvis[:, 2] -= 0.05 * up
     p.alive(0.5, round(stays / 4))
     for s in SIDES:

@@ -25,13 +25,12 @@ def bodies():
 if __name__ == "__main__":
     names, who = (sys.argv[1:] + ["", ""])[:2]
     made = bodies()
-    print(f"{'':14}{'':8}" + "".join(f"{k:>18}" for k in ("slide_worst_mm", "under_floor_mm", "inside_mm", "beyond_joints_deg", "fastest_deg_s")))
+    print(f"{'':14}{'':8}" + "".join(f"{k:>18}" for k in ("slide_worst_mm", "under_floor_mm", "inside_mm", "beyond_joints_deg", "jolt_g")))
     for w in who.split(",") if who else made:
         body = Body(made[w]())
         for n in (names or NAMES).split(","):
             r = nm.report(nm.make(n, body), body)
             print(
-                f"{n:14}{w:8}"
-                + "".join(f"{r[k]:18}" for k in ("slide_worst_mm", "under_floor_mm", "inside_mm", "beyond_joints_deg", "fastest_deg_s")),
+                f"{n:14}{w:8}" + "".join(f"{r[k]:18}" for k in ("slide_worst_mm", "under_floor_mm", "inside_mm", "beyond_joints_deg", "jolt_g")),
                 flush=True,
             )

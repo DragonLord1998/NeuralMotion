@@ -23,6 +23,17 @@ def bend(S, E, X, goal, stretch=0.9985, pole=None):
     return S + u * x[:, None] + pole * y[:, None], S + u * far[:, None]
 
 
+def supple(S, goal, long, stretch=0.997, wide=1.5, loop=False):
+    """the goal brought nearer by some millimetres where a limb is almost straight. There a hand that stops a centimetre further away moves
+    the elbow by many: at the limit of its reach it would jerk. So the elbow comes in smoothly, and the hand follows from that"""
+    d = goal - S
+    far = np.linalg.norm(d, axis=-1)
+    out = np.sqrt(1 - np.clip(far / long, 0, stretch) ** 2)  # how far the joint is off the straight line, against half the length
+    calm = np.sqrt(1 - np.clip(soft(out, wide, loop), 0, 1) ** 2) * long
+    near = 1 - ramp((out - 0.35) / 0.25)  # a limb that is well bent goes exactly where it should
+    return S + unit(d) * (np.minimum(far, stretch * long) * (1 - near) + calm * near)[:, None]
+
+
 def move(body, R, P, bones, goal, stretch=0.9985, pole=None, keep=True):
     """bends a limb of a whole movement, in place. bones: roles of its three joints. keep: hand or foot keeps its turn in the room"""
     a, b, c = (body.roles[r] for r in bones)

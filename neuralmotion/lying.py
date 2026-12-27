@@ -76,8 +76,8 @@ def lie(body, fps, seat=None, at=(0.19, 0.52, -0.68), what="sleep", prop=0.06, c
         arm.lap = p.key((0, 1.1, 0), (1.65, 1.75, 1), (2.35, 0)) + p.key((0, b + 3.2, 0), (b + 3.8, end - 1.5, 1), (end - 0.9, 0))
     away = max(0.0, -edge - 0.44 * k)  # half a step back first, or short legs would not reach the floor
     for s in SIDES:
-        step(p, s, 0.05 + 0.30 * (s == "l"), -away)
-        step(p, s, end - 0.90 + 0.40 * (s == "r"), away)
+        step(p, s, 0.25 + 0.32 * (s == "l"), -away)
+        step(p, s, end - 1.07 + 0.38 * (s == "r"), away)
     p.about["seat"], p.about["lie"] = [round(float(x), 3) for x in spot], "left"
     # an elbow and a hand hold the trunk on the way down and up
     prop_up = p.key((0, 1.85, 0), (2.75, 3.9, 1), (4.9, 0)) + p.key((0, b + 0.5, 0), (b + 1.4, b + 2.3, 1), (b + 3.3, 0))
@@ -149,7 +149,7 @@ def _(p, w, spot, down):
     """the hands on the belly, one knee up"""
     for s in SIDES:
         a = p.arms[s]
-        hold(p, s, spot, [-WAY[s] * 0.95, -0.2, 0.1], [0, 0.15, 1], w, 0.25)
+        hold(p, s, a.goal.copy(), [-WAY[s] * 0.95, -0.2, 0.1], [0, 0.15, 1], w, 0.25)
         at = p.body.front("spine", WAY[s] * 0.045, 0.20 if s == "l" else 0.08)
         a.near = [("spine", at + np.outer(p.wave(2), [0, 0, 0.004]), w)]
         a.elbow = np.array([1.0, -0.3, -0.3]) * w[:, None]
@@ -166,7 +166,7 @@ def _(p, w, spot, down):
     line = once(p, (0, 1), (0.42, -1), (0.52, 1), (0.94, -1))
     for s in SIDES:
         a = p.arms[s]
-        hold(p, s, spot, [WAY[s] * -0.35, 0.95, 0.1], [WAY[s] * 0.65, 0, -0.9], w, 0.4)
+        hold(p, s, a.goal.copy(), [WAY[s] * -0.35, 0.95, 0.1], [WAY[s] * 0.65, 0, -0.9], w, 0.4)
         a.near = [("chest", p.body.front("chest", WAY[s] * 0.10, 0.45, 0.19), w)]
         a.elbow = np.array([0.55, -0.85, 0.1]) * w[:, None]
     p.head[:, 0] += 0.46 * w
@@ -199,8 +199,8 @@ def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, sta
     for s in SIDES:
         g, arm = p.legs[s], p.arms[s]
         ankle = body.at("foot_l")[1]
-        step(p, s, 0.10 if s == "l" else 0.48, 0.34 * k, 0.45)
-        step(p, s, end - 0.95 if s == "l" else end - 0.57, -0.34 * k, 0.45)
+        step(p, s, 0.28 if s == "l" else 0.66, 0.34 * k, 0.45)
+        step(p, s, end - 1.12 if s == "l" else end - 0.74, -0.34 * k, 0.45)
         g.pitch = g.pitch + 0.35 * mid
         w = crossed if s == "r" else p.key((0, 3.15, 0), (4.25, b + 0.1, 1), (b + 1.1, 0))
         g.free = ramp(np.clip(w * 2.5, 0, 1))
@@ -209,7 +209,7 @@ def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, sta
         if bath:
             over, flat[0] = np.array([0.07, -0.05, 0.93]), 0.02
         g.v = flat + (over - flat) * w[:, None]
-        g.least = spot[1] + (0.095 if bath else 0.075) * k * np.minimum(w * (9 if bath else 4), 1) + 1e-3
+        g.least = spot[1] + (0.095 if bath else 0.075) * k * ramp(np.minimum(w * (6 if bath else 4), 1)) + 1e-3
         g.knee = np.array([0.14, 0, 1.0]) + (np.array([0.58, 0, 0.80]) - [0.14, 0, 1.0]) * w[:, None] * (not bath)
         g.yaw = g.yaw + 0.2 * mid
         g.point = 0.10 + 0.50 * w

@@ -114,7 +114,8 @@ def eased(by, loop, wide=2.5):
     size = np.linalg.norm(by, axis=1)
     most = maximum_filter1d(size, 5, mode="wrap" if loop else "nearest")
     way = soft(by, wide, loop)
-    return unit(way) * np.maximum(soft(most, wide, loop), 0)[:, None] * (np.linalg.norm(way, axis=1) > 1e-9)[:, None]
+    push = unit(way) * np.maximum(soft(most, wide, loop), 0)[:, None] * (np.linalg.norm(way, axis=1) > 1e-9)[:, None]
+    return soft(push, 1.5, loop)  # its direction may turn round from one picture to the next
 
 
 def apart(motion, character, legs=True, room=ROOM):

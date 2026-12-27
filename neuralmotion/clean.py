@@ -5,6 +5,7 @@ Generated and recorded movements all have the same faults once they are played o
 shorter, so its feet slide; its hips are wider, so its hands go through them. That is why the repair needs the character."""
 
 import numpy as np
+from nce import Motion
 from scipy.ndimage import maximum_filter1d, median_filter
 
 from . import limbs, limits
@@ -14,6 +15,7 @@ from .turns import back, between, filled, heading, matrices, quats, ramp, resamp
 
 SLOW, FAST = 0.22, 0.50  # m/s: a foot slower than this stands; one that stood goes on standing up to the second
 LOW, HIGH = 0.030, 0.055  # metres above the floor, the same way
+STRIKE, NEAR = 0.07, 0.08  # seconds before that in which it may be down already, and metres from where it will stand
 
 
 def default(character):
@@ -70,13 +72,14 @@ def contacts(body, R, P, fps, loop=False, drift=0.0):
     """{'l': n x 2}: does the heel, does the ball of the foot stand on the floor? drift: metres a second the floor moves"""
     out, k = {}, body.tall / 0.88
     n = len(R)
+    lap = (np.zeros(3) + drift) * n / fps  # how far a loop comes
     for s in SIDES:
         rows = []
         for x in body.foot(s, R, P)[:2]:
             x = x + np.arange(n)[:, None] / fps * drift
             v = np.gradient(x, axis=0) * fps
             if loop:  # a loop goes on at its end
-                y = np.concatenate((x[-1:] - (np.zeros(3) + drift) * n / fps, x, x[:1] + (np.zeros(3) + drift) * n / fps))
+                y = np.concatenate((x[-1:] - lap, x, x[:1] + lap))
                 v = (y[2:] - y[:-2]) / 2 * fps
             v = np.linalg.norm(soft(v, 0.03 * fps, loop), axis=1)
             sure, may = (v < SLOW * k) & (x[:, 1] < LOW * k), (v < FAST * k) & (x[:, 1] < HIGH * k)
@@ -84,6 +87,14 @@ def contacts(body, R, P, fps, loop=False, drift=0.0):
             for a, b in spans(may, 1, loop):
                 i = np.arange(a, b) % n
                 on[i] = sure[i].any()
+            for a, b in spans(on, 2, loop):  # a strike is too fast for that, all the more once it was calmed: who is down and in place stands
+                i = np.arange(a, b)
+                place = np.median((x[i % n] + (i // n)[:, None] * lap)[:, [0, 2]], 0)
+                for j in range(a - 1, a - 1 - round(STRIKE * fps), -1):
+                    y = x[j % n] + j // n * lap
+                    if not (loop or j >= 0) or y[1] > LOW * k or np.linalg.norm(y[[0, 2]] - place) > NEAR * k:
+                        break
+                    on[j % n] = True
             rows.append(on)
         out[s] = np.stack(rows, 1)
     return out
@@ -331,6 +342,27 @@ def sliding(motion, character=None, on=None):
     return dict(mean=float(np.mean(out)), worst=float(np.max(out)), steps=len(out)) if out else dict(mean=0.0, worst=0.0, steps=0)
 
 
+def jolts(motion, character=None, rate=30, flesh=0.06):
+    """{joint: g}, the hardest first: the largest acceleration of every joint and of the flesh round it (metres from the joint), at `rate`
+    moments a second. The moments may fall anywhere between two pictures, which are blended as the engine blends them. A landing is hard at
+    the foot; a single picture that lies beside its neighbours is hard anywhere"""
+    body = default(character)
+    n, step, most = len(motion.hips), motion.fps / rate, {}
+    turns, hips = (np.concatenate((x, x[:1])) for x in (motion.turns, motion.hips))  # a loop goes back to its first picture
+    turns = steady(turns)
+    named = {j: r for r, j in body.roles.items() if not r.startswith(("thumb", "index", "middle", "ring", "little", "eye"))}
+    for shift in (0, 0.25, 0.5, 0.75):
+        at = (np.arange(-1, np.ceil(n / step) + 2) + shift) * step
+        at = at % n if motion.loop else np.clip(at, 0, n - 1)  # before and after it, the character is still
+        R, H = body.open(Motion(motion.bones, resample(turns, at), resample(hips, at), rate))
+        P, R = body.places(R, H)[:, list(named)], R[:, list(named)]
+        P = np.stack([P] + [P + flesh * R[..., k] for k in range(3)])
+        g = np.linalg.norm(P[:, 2:] - 2 * P[:, 1:-1] + P[:, :-2], axis=-1).max((0, 1)) * rate**2 / 9.81
+        for role, much in zip(named.values(), g):
+            most[role] = max(most.get(role, 0.0), float(much))
+    return dict(sorted(most.items(), key=lambda x: -x[1]))
+
+
 def report(motion, character=None, on=None):
     """everything that can be wrong, in numbers"""
     from . import loops
@@ -350,8 +382,9 @@ def report(motion, character=None, on=None):
         inside_mm=round(max(float(d.max()) for d in depth(motion, body).values()) * 1000, 1),
         beyond_joints_deg=round(max(limits.over(motion, body).values(), default=0.0), 1),
         fastest_deg_s=round(float(np.degrees(v.max())), 0),
+        jolt_g=round(max(jolts(motion, body).values()), 1),
         **(dict(seam=round(loops.seam(motion), 2)) if motion.loop else {}),
     )
 
 
-__all__ = ["clean", "contacts", "report", "resample", "sliding", "smooth"]
+__all__ = ["clean", "contacts", "jolts", "report", "resample", "sliding", "smooth"]

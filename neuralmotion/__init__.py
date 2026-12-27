@@ -8,11 +8,28 @@ rules               walking, sitting, using things ... for any character, with n
 generate            a movement from a sentence, with an ARDY that you have installed"""
 
 from . import apart, convert, edit, limbs, limits, loops, rules
-from .clean import clean, report
+from .clean import clean, jolts, report
 from .generate import generate
 from .library import get, library, like
 from .limbs import reach
 from .rules import make
 
 __version__ = "0.1.0"
-__all__ = ["apart", "clean", "convert", "edit", "generate", "get", "library", "like", "limbs", "limits", "loops", "make", "reach", "report", "rules"]
+__all__ = [
+    "apart",
+    "clean",
+    "convert",
+    "edit",
+    "generate",
+    "get",
+    "jolts",
+    "library",
+    "like",
+    "limbs",
+    "limits",
+    "loops",
+    "make",
+    "reach",
+    "report",
+    "rules",
+]

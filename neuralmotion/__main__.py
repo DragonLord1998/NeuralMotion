@@ -17,7 +17,8 @@ def numbers(m, body, on=None):
 
     r = report(m, body, on)
     words = f"feet slide {r['slide_mm']} mm, worst {r['slide_worst_mm']}; under the floor {r['under_floor_mm']} mm; "
-    words += f"limbs inside the body {r['inside_mm']} mm; joints beyond their range {r['beyond_joints_deg']} degrees"
+    words += f"limbs inside the body {r['inside_mm']} mm; joints beyond their range {r['beyond_joints_deg']} degrees; "
+    words += f"hardest jolt {r['jolt_g']} g"
     return words + (f"; jolt at the seam {r['seam']} x" if "seam" in r else "")
 
 

@@ -9,6 +9,7 @@ from .body import SIDES, WAY
 from .puppet import Puppet
 from .rules import beside_hips, hang, rule, stands
 from .seats import hold, once, to_mouth, turn_of
+from .turns import ramp
 
 FORWARD, FLAT = (0, 0.05, 1), (0, 1, 0)
 
@@ -181,6 +182,8 @@ def handle(
         go[:, 2] -= 0.10 * (1 - p.key((0, 0.15, 0), (at, 1)))
         closed = grip * p.key((0, at - 0.25, 0.25), (at + 0.12, end - 0.05, 1), (end + 0.25, 0.25))
         hold(p, h, go, *(((0, 0.12, 1), (WAY[h], 0.1, 0)) if way == "bar" else (FORWARD, FLAT)), w, closed)
+        near = ramp((0.36 * p.size - go[:, 2]) / (0.12 * p.size)) * w  # close to the chest the elbow goes out, not through the ribs
+        p.arms[h].elbow = p.arms[h].elbow + (np.array([0.95, -0.40, 0.0]) - p.arms[h].elbow) * near[:, None]
         p.trunk[:, 1] += -WAY[h] * 0.12 * w * (not both)
     low(p, touch + [0, min(pull[2][1], 0) if again else 0, 0], w)
     looks_at(p, touch + [0, -0.12 * inside, 0], w)
@@ -388,7 +391,8 @@ def brush(body, fps, stays=5.0, times=14, x=0.014, what="teeth"):
         top, deep = body.crown() - 0.029, body.mouth()[2] - 0.104
         low = body.at("upper_arm_r")[1] + 0.11 - body.at("head")[1]  # as far as the shoulder leaves room
         off = np.stack((-0.145 - 0.03 * np.sin(c), top - (top - low) * u, deep + 0 * u), 1)
-        a.way, a.up = np.tile([0.40, 0.65, -0.65], (p.n, 1)), np.tile([-0.8, 0.55, 0.25], (p.n, 1))
+        lift = ramp(np.minimum(w * 1.6, 1))[:, None]  # hanging, the hand points the opposite way: it comes round by way of ahead
+        a.way, a.up = np.array([0.3, -0.5, 0.8]) * (1 - lift) + np.array([0.40, 0.65, -0.65]) * lift, np.tile([-0.8, 0.55, 0.25], (p.n, 1))
         a.elbow = np.array([0.9, -0.3, 0.4]) * w[:, None]
         p.head[:, 2] += 0.14 * w
     a.near = [("head", off, w)]
@@ -418,6 +422,8 @@ def stick(body, fps, stays=4.0, x=0.26, z=0.05, times=3, lean=0.16, one=False):
     hold(p, "r", np.array([-0.16 if one else -0.12, 0.93 if one else 0.92, 0.36]) * k + go, (0.25, -0.25, 1), (-0.9, 0.5, 0.1), w, 0.68)
     if not one:
         hold(p, "l", np.array([0.10, 1.20, 0.26]) * k + go * [0.45, 1, 0.5], (-0.75, 0.05, 0.7), (0.2, 0.75, 0.6), w, 0.68)
+        for s, out in (("l", [1.0, -0.15, 0.1]), ("r", [1.0, -0.45, 0.1])):  # the elbows stay beside the body when the stick comes close
+            p.arms[s].elbow = np.array(out) * w[:, None]
     p.pelvis[:, 0] += lean * 0.5 * w
     p.trunk[:, 0] += lean * w * (1 + 0.5 * z / 0.24 * np.cos(c))
     p.trunk[:, 1] += 0.16 * w * np.sin(c) * x / 0.26

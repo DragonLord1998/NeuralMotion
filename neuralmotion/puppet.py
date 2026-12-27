@@ -12,7 +12,7 @@ from scipy.ndimage import maximum_filter1d
 from . import limbs
 from .body import ARM, LEG, SIDES, WAY, Body
 from .limits import apart, table, together
-from .loops import meet
+from .loops import meet, tied
 from .turns import UP, arc, back, between, frame, heading, quats, ramp, soft, turned, unit, vectors, yaw
 
 X, Y, Z = np.eye(3)
@@ -401,10 +401,14 @@ class Puppet:
         """the movement in the format of the series. clear: hands and arms are kept out of the body"""
         b = self.body
         R, hips = self.solve()
+        tie = None
+        if "loop" in self.parts:
+            tie = [int(round(x * self.fps)) for x in self.parts["loop"]] + [0.6 * self.fps]
+            R, hips = tied(R, hips, *tie)
         if clear:
             from .apart import part_ways
 
-            R, hips = part_ways(b, R, hips, self.loop, legs=False)
+            R, hips = part_ways(b, R, hips, self.loop, legs=False, tie=tie)
         roles = [r for r in ROLES if r in b.roles]
         q = quats(R[:, [b.roles[r] for r in roles]])
         self.about["feet"] = self.standing()

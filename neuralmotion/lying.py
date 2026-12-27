@@ -127,14 +127,14 @@ def _(p, w, spot, down):
 
 @act("side")
 def _(p, w, spot, down):
-    """rolls on the left side, knees drawn up"""
+    """rolls on the left side; the upper leg is drawn up and lies before the lower one"""
     a, b = p.parts["loop"]
     roll = p.key((0, a - 1.5, 0), (a - 0.05, b, 1), (b + 1.0, 0))
     p.roll = FLAT * 0.94 * roll
     for s in SIDES:
         g = p.legs[s]
         low = s == "l"
-        g.v = g.v + (np.array([-0.02 if low else 0.10, -0.66 if low else -0.56, 0.36 if low else 0.44]) - g.v) * roll[:, None]
+        g.v = g.v + (np.array([-0.02 if low else -0.20, -0.80 if low else -0.52, 0.16 if low else 0.50]) - g.v) * roll[:, None]
         g.knee[:, 0] = 0.22 * (1 - roll) + (0.02 if low else -0.10) * roll
         arm = p.arms[s]
         arm.v = arm.v + (np.array([0.0 if low else 0.02, 0.10 if low else -0.36, 0.78 if low else 0.70]) - arm.v) * roll[:, None]

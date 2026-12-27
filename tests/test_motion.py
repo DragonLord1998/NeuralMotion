@@ -1,6 +1,6 @@
 """What the repair does, in numbers. Every test says what it measured:
 
-python tests/test_motion.py           all of them, about a minute
+python tests/test_motion.py           all of them, two to five minutes
 python tests/test_motion.py loop      only those with this word in their name"""
 
 import json

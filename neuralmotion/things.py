@@ -22,6 +22,7 @@ def low(p, touch, w):
     p.head[:, 0] -= 0.25 * deep / p.size * w
     for s in SIDES:
         p.legs[s].knee[:, 0] += 1.5 * min(deep, 0.5) * w
+        p.arms[s].v = p.arms[s].v + np.outer(deep * w, [0.45, 0.05, 0.35])  # a free arm hangs beside the knee, not between knee and chest
 
 
 def looks_at(p, place, w):

@@ -65,14 +65,26 @@ def meet(motion, wide=0.6):
     """the pictures round the end of the inner loop are bent a little, so that it ends exactly as it began. For movements that are nearly so"""
     if "loop" not in motion.parts:
         return motion
-    a, b = motion.parts["loop"]
-    M, hips, w = matrices(motion.turns), motion.hips.copy(), max(2, int(wide * motion.fps))
+    M, hips = matrices(motion.turns), motion.hips.copy()
+    M, hips = tied(M, hips, *motion.parts["loop"], wide * motion.fps)
+    return Motion(motion.bones, quats(M), hips, motion.fps, False, motion.name, motion.parts, motion.about)
+
+
+def tied(M, hips, a, b, wide):
+    """turns and hips with the picture b made equal to the picture a, and its neighbours bent less and less"""
+    M, hips = M.copy(), hips.copy()
     off, shift = vectors(M[a] @ back(M[b])), hips[a] - hips[b]
-    i = np.arange(max(b - w, a + 1), min(b + w, len(M) - 1))
-    f = ramp(1 - np.abs(i - b) / w)
+    i, f = beside(len(M), a, b, wide)
     M[i] = turned(off[None] * f[:, None, None]) @ M[i]
     hips[i] += shift * f[:, None]
-    return Motion(motion.bones, quats(M), hips, motion.fps, False, motion.name, motion.parts, motion.about)
+    return M, hips
+
+
+def beside(n, a, b, wide):
+    """the pictures round b, without a, and how much each one follows it"""
+    w = max(2, int(wide))
+    i = np.arange(max(b - w, a + 1), min(b + w, n - 1))
+    return i, ramp(1 - np.abs(i - b) / w)
 
 
 def bump(t, n):

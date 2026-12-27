@@ -8,6 +8,7 @@ from scipy.ndimage import maximum_filter1d
 from scipy.spatial import cKDTree
 
 from .body import SIDES, Body
+from .loops import beside
 from .turns import soft, turned, unit
 
 ROOM = 0.005  # metres left between an arm and the body; clothes that are not part of the skin need more
@@ -59,8 +60,9 @@ def gap(body, moving, still, R, P, on=None, blocks=48):
     return far, at, way
 
 
-def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=18):
-    """the same turns, with arms (and legs) clear of the body and of each other. Pictures where nothing touches stay as they are"""
+def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=18, tie=None):
+    """the same turns, with arms (and legs) clear of the body and of each other. Pictures where nothing touches stay as they are.
+    tie: (a, b, wide) of an inner loop, whose picture b is equal to a and has to remain so"""
     parts(body)
     start, P = R, body.places(R, hips)
     pairs = [(f"arm_{s}", "core", f"upper_arm_{s}", None, room) for s in SIDES]
@@ -95,6 +97,9 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=18):
                 axis = np.cross(arm, way * sign)
                 by = axis * (need / (2 if second else 1) / np.maximum((axis * axis).sum(1), 0.012))[:, None]
                 turn[joint] += eased(by, loop) * (1.0 if turn_ < 6 else 0.7)
+                if tie:
+                    i, f = beside(len(R), *tie)
+                    turn[joint][i] += (turn[joint][tie[0]] - turn[joint][tie[1]]) * f[:, None]
         if some.all() and deep < least:
             best, least = R, deep
         if worst < 0.0015:

@@ -242,7 +242,8 @@ def clean(motion, character=None, loop=None, calmer=1.0, feet=True, limit=True, 
     feet      feet stay where they stand, and nothing is under the floor
     limit     joints stay in the range of a person
     apart     arms and legs stay out of the body, `room` metres from it
-    touches   [dict(hand='r', start=1.0, end=2.0, at=[x, y, z]), ...] in seconds and metres; usually from the notes of the movement
+    touches   [dict(hand='r', start=1.0, end=2.0, at=[x, y, z]), ...] in seconds and metres; usually from the notes of the movement. In the
+              ready movements `palm` says where the palm is at `start`: from there it goes on as it did
     on        contacts of the feet if they are known: {'l': n x 2 (heel, ball), 'r': ...}"""
     from . import loops
 
@@ -253,6 +254,12 @@ def clean(motion, character=None, loop=None, calmer=1.0, feet=True, limit=True, 
     R, hips = body.open(motion)
     hips = going(motion, body, hips) if round_ else hips
     drift = travel(motion, body.tall)
+    touches = [dict(t) for t in (touches if touches is not None else motion.about.get("touch", ()))]
+    for t in touches:
+        if "palm" in t:
+            h = body.roles[f"hand_{t['hand']}"]
+            palm = body.places(R, hips)[:, h] + R[:, h] @ body.palm(t["hand"])
+            t["path"] = palm - palm[int(round(t.get("start", 0.0) * fps))]
     if calmer:
         still = hips - np.arange(len(hips))[:, None] / fps * drift
         R, still = calm(body, R, still, fps, calmer, round_)
@@ -272,7 +279,7 @@ def clean(motion, character=None, loop=None, calmer=1.0, feet=True, limit=True, 
         R, hips = part_ways(body, R, hips, round_, False, room)
     if feet:
         R = above_floor(body, R, hips, round_)
-    for t in touches if touches is not None else motion.about.get("touch", ()):
+    for t in touches:
         R, hips = touch(body, R, hips, fps, t)
     new = body.close(motion, R, hips)
     if feet:
@@ -318,9 +325,12 @@ def walk_lock(body, R, hips, on, fps, loop, drift, aside=None):
 
 def touch(body, R, hips, fps, note):
     n, t = len(R), np.arange(len(R)) / fps
+    place = np.asarray(note["at"], float)
+    if "palm" in note:
+        place = np.asarray(note["palm"]) + note["path"]
     a, b, ease = note.get("start", 0.0), note.get("end", n / fps), note.get("ease", 0.6)
     w = np.minimum(ramp(1 - (a - t) / ease), ramp(1 - (t - b) / ease))
-    return limbs.pull(body, R, hips, {f"hand_{note['hand']}": (np.broadcast_to(np.asarray(note["at"], float), (n, 3)), w)})
+    return limbs.pull(body, R, hips, {f"hand_{note['hand']}": (np.broadcast_to(place, (n, 3)), w)})
 
 
 # ---- how good it is ----

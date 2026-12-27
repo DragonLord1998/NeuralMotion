@@ -103,9 +103,11 @@ class Body:
             self.looks = unit(n)[same]
         return self.looks
 
-    def skin(self, name, R, P, looks=False):
-        """where the points of a part are, n x m x 3; looks: also which way the skin looks there"""
+    def skin(self, name, R, P, looks=False, only=None):
+        """where the points of a part are, n x m x 3; looks: also which way the skin looks there; only: these points of the part"""
         _, W, x, away = self.parts[name]
+        if only is not None:
+            W, x, away = W[only], x[only], away[only]
         n, J = P.shape[:2]
         M = R @ self.c.made
         A = np.concatenate((M, (P - np.einsum("njab,jb->nja", M, self.c.file_joints))[..., None]), 3)

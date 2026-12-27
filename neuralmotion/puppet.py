@@ -114,6 +114,14 @@ class Puppet:
         self.trunk[:, 2] -= much * 0.010 * w(1, 0.1)
         self.head += much * 0.018 * np.stack((w(2, 0.3), w(1, 0.55) + 0.5 * w(3, 0.8), 0.5 * w(1, 0.2)), 1)
 
+    def works(self, s, thing, start, end):
+        """notes that this hand does something to a thing of the room, from `start` to `end` seconds. at: where the thing is, as it was asked
+        for; palm: where the middle of the palm is when it begins"""
+        palm = self.arms[s].goal[int(round(start * self.fps))]
+        note = {"hand": s, "start": round(start, 2), "end": round(end, 2)}
+        note.update({k: [round(float(x), 3) for x in v] for k, v in (("at", thing), ("palm", palm))})
+        self.about.setdefault("touch", []).append(note)
+
     def both(self, part, value):
         """the same for left and right: both('arms.v', ...)"""
         kind, what = part.split(".")
@@ -420,8 +428,22 @@ class Puppet:
             out[s] = np.stack((low & (g.pitch < 0.03), low & (g.pitch > -0.03)), 1)
         return note(out, self.loop)
 
+    def misses(self, R, hips, keep):
+        """what could not be had, in metres: {"hand_r": how far this hand is from its place at worst, "arm_l": how deep this arm goes in}"""
+        from .apart import depths
+
+        b, P, out = self.body, self.body.places(R, hips), {}
+        for s, w in keep.items():
+            on, h = (w > 0.98) & (self.arms[s].lap < 0.01), b.roles[f"hand_{s}"]
+            if on.any():
+                out[f"hand_{s}"] = np.linalg.norm(P[:, h] + R[:, h] @ b.palm(s) - self.arms[s].goal, axis=1)[on].max()
+        out = {k: v for k, v in out.items() if v > 0.01}
+        out.update({f"arm_{s}": d.max() for s in SIDES if (d := depths(b, R, hips, f"arm_{s}", "core")).max() > 0.005})
+        return {k: round(float(v), 3) for k, v in out.items()}
+
     def motion(self, clear=True):
-        """the movement in the format of the series. clear: hands and arms are kept out of the body"""
+        """the movement in the format of the series. clear: hands and arms are kept out of the body. What a hand misses then, and how far an
+        arm still goes in, is in about["misses"]"""
         b = self.body
         R, hips = self.solve()
         tie = None
@@ -431,7 +453,10 @@ class Puppet:
         if clear:
             from .apart import part_ways
 
-            R, hips = part_ways(b, R, hips, self.loop, legs=False, tie=tie)
+            keep = {s: g.on * (1 - max((m for *_, m in g.near), key=np.max, default=0 * g.on)) for s, g in self.arms.items()}
+            R, hips = part_ways(b, R, hips, self.loop, legs=False, tie=tie, keep=keep)
+            if misses := self.misses(R, hips, keep):
+                self.about["misses"] = misses
         roles = [r for r in ROLES if r in b.roles]
         q = quats(R[:, [b.roles[r] for r in roles]])
         self.about["feet"] = self.standing()

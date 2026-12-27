@@ -37,11 +37,16 @@ def mirror(motion):
     if "feet" in about:
         about["feet"] = {{"l": "r", "r": "l"}[s]: v for s, v in about["feet"].items()}
     if "touch" in about:
-        about["touch"] = [dict(t, hand={"l": "r", "r": "l"}[t["hand"]], at=[-t["at"][0], *t["at"][1:]]) for t in about["touch"]]
+        flip = lambda t: {k: [-t[k][0], *t[k][1:]] for k in ("at", "palm") if k in t}
+        about["touch"] = [dict(t, hand={"l": "r", "r": "l"}[t["hand"]], **flip(t)) for t in about["touch"]]
     if "travel" in about:
         about["travel"] = [-about["travel"][0], about["travel"][1]]
     if "seat" in about:
         about["seat"] = [-about["seat"][0], *about["seat"][1:]]
+    if "lie" in about:
+        about["lie"] = {"left": "right", "right": "left"}[about["lie"]]
+    if "misses" in about:
+        about["misses"] = {other(k): v for k, v in about["misses"].items()}
     m = again(motion, motion.turns * [1, -1, -1, 1], motion.hips * [-1, 1, 1], about=about)
     m.bones = [other(r) for r in motion.bones]
     return m

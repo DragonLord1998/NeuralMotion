@@ -126,6 +126,11 @@ def desk(p, spot, touch, high=0.75):
     return np.array(touch, float) if touch is not None else np.array([spot[0], high, spot[2] + 0.42 * p.size])
 
 
+def on_table(p, d, hands="rl"):
+    for s in hands:
+        p.works(s, d, *p.parts["loop"])
+
+
 def hold(p, s, at, way, up, w, grip=0.5):
     """a hand at a place of the room: at may change over time"""
     a = p.arms[s]
@@ -187,6 +192,7 @@ def _(p, w, spot, touch):
     lift = once(p, (0, 0), (0.10, 0), (0.22, 1), (0.28, 1), (0.42, 0), (0.58, 0), (0.70, 1), (0.76, 1), (0.92, 0))
     to_mouth(p, "r", w, lift, d + [-0.10, 0.045, 0], [0.35, 0.35, 0.8], [-0.7, 0.6, 0], 0.6)
     hold(p, "l", d + [0.18, 0.03, -0.02], [-0.55, 0, 0.8], [0, 1, 0], w, 0.3)
+    on_table(p, d)
     chew = np.sin(2 * np.pi * 10 * turn_of(p)) * (1 - lift)
     p.head[:, 0] += w * (0.24 - 0.10 * lift + 0.012 * chew)
     p.pelvis[:, 0] += 0.10 * w
@@ -228,6 +234,7 @@ def write(p, w, spot, touch, up=0.0):
     at = d + np.stack((0.02 - 0.14 * line, 0.030 + 0.004 * small, 0.02 * np.cos(2 * np.pi * u) + 0.004 * small), 1)
     hold(p, "r", at, [0.45, -0.35, 0.8], [-0.35, 0.9, 0.2], w, 0.55)
     hold(p, "l", d + [0.17, 0.02, -0.02], [-0.6, 0, 0.8], [0, 1, 0], w, 0.15)
+    on_table(p, d)
     p.head[:, 0] += w * (0.42 - 0.40 * up)
     p.head[:, 1] += w * (0.05 * (1 - line) - 0.05 + 0.22 * up)
     p.pelvis[:, 0] += 0.12 * w
@@ -241,6 +248,7 @@ def _(p, w, spot, touch):
         beat = np.sin(2 * np.pi * (15 * u + late)) * (0.6 + 0.4 * np.sin(2 * np.pi * (3 * u + late)))
         at = d + np.stack((WAY[s] * 0.10 + 0.012 * np.sin(2 * np.pi * (4 * u + late)), 0.055 + 0.004 * beat, -0.06 + 0 * u), 1)
         hold(p, s, at, [-WAY[s] * 0.30, -0.08, 1], [0, 1, 0], w, 0.34 + 0.07 * beat)
+        on_table(p, d, s)
     p.head[:, 0] += 0.20 * w + 0.03 * w * p.wave(2)
     p.pelvis[:, 0] += 0.06 * w
     p.trunk[:, 0] += 0.08 * w
@@ -250,6 +258,7 @@ def _(p, w, spot, touch):
 def _(p, w, spot, touch):
     d = desk(p, spot, touch)
     hold(p, "l", d + [0.10, 0.02, -0.05], [-0.9, 0, 0.35], [0, 1, 0], w, 0.2)
+    on_table(p, d, "l")
     a = p.arms["r"]
     hold(p, "r", d + [-0.05, 0.3, -0.1], [0.45, 0.8, 0.1], [-0.4, -0.2, 1], w, 0.6)
     a.near = [("head", p.body.mouth() + [-0.02, -0.075, 0.035], w)]

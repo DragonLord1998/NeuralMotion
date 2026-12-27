@@ -64,8 +64,8 @@ def near_hand(touch):
     touch=(0, 1.45, 0.38),
     seconds=3.4,
     at=1.05,
-    pull=(1.2, 2.5, (0.42, 0, -0.04)),
-    start=(0.05, 0, 0),
+    pull=(1.2, 2.5, (0.39, 0, -0.04)),
+    start=(0.08, 0, 0),
     way="bar",
     both=True,
 )
@@ -97,7 +97,7 @@ def near_hand(touch):
     inside=True,
 )
 @rule(
-    "drawer_low", "Open a low drawer", touch=(-0.12, 0.38, 0.44), seconds=7.0, at=2.2, pull=(2.4, 3.5, (0, 0, -0.24)), again=(4.5, 5.7), inside=True
+    "drawer_low", "Open a low drawer", touch=(-0.12, 0.38, 0.44), seconds=7.0, at=2.2, pull=(2.4, 3.5, (0, 0, -0.17)), again=(4.5, 5.7), inside=True
 )
 @rule(
     "cupboard_open",
@@ -184,7 +184,8 @@ def handle(
         hold(p, h, go, *(((0, 0.12, 1), (WAY[h], 0.1, 0)) if way == "bar" else (FORWARD, FLAT)), w, closed)
         near = ramp((0.36 * p.size - go[:, 2]) / (0.12 * p.size)) * w  # close to the chest the elbow goes out, not through the ribs
         p.arms[h].elbow = p.arms[h].elbow + (np.array([0.95, -0.40, 0.0]) - p.arms[h].elbow) * near[:, None]
-        p.trunk[:, 1] += -WAY[h] * 0.12 * w * (not both)
+        over = np.clip(-WAY[h] * go[:, 0] / p.size - 0.04, 0, 0.35) * (not both)  # a hand that goes past the middle takes its shoulder along
+        p.trunk[:, 1] += -WAY[h] * (0.12 * (not both) + 1.6 * over) * w
     low(p, touch + [0, min(pull[2][1], 0) if again else 0, 0], w)
     looks_at(p, touch + [0, -0.12 * inside, 0], w)
     p.trunk[:, 0] -= 0.08 * f * (pull[2][2] < -0.1) * w  # leans back a little while it pulls
@@ -195,7 +196,8 @@ def handle(
         u = p.key((0, a - 0.5, 0), (a + 0.35, b - 0.45, 1), (b + 0.4, 0))
         spot = touch + np.array([WAY[o] * 0.16, 0.035, -0.10])
         hold(p, o, spot + np.outer(np.sin((p.t - a) * 5), [0.03, 0, 0.02]), (0, -0.55, 0.8), (0, 0.8, 0.5), u, 0.3)
-    p.about["touch"] = [{"hand": h, "start": at, "end": end, "at": [round(float(x), 3) for x in touch]} for h in hands]
+    for h in hands:
+        p.works(h, touch, at, end)
     return p
 
 
@@ -225,25 +227,33 @@ def look_into(body, fps, touch, pull=(1.6, 2.8), shut=(0.4, 1.5), stays=5.0):
     o, side = ("r" if s == "l" else "l"), np.array([WAY[s], 1, 1])
     w = p.key((0, 0.2, 0), (pull[0] - 0.15, b + shut[1], 1), (p.seconds - 0.1, 0))
     f = p.key((0, pull[0], 0), (pull[1], b + shut[0], 1), (b + shut[1], 0))
-    turn = f * 1.15  # the handle goes round the hinge
+    turn = f * (1.15 if touch[1] > 0.7 * p.size else 0.5)  # the handle goes round the hinge; low down the knee is in the way
     wide = 0.30 * p.size
     go = touch + np.stack((wide * (1 - np.cos(turn)), 0 * f, -wide * np.sin(turn)), 1) * side
     hold(
         p,
         s,
         go,
-        (WAY[s] * 0.1, 0.1, 1),
-        (WAY[s], 0.1, 0),
+        np.stack((WAY[s] * (0.1 - np.sin(turn / 2)), 0.1 + 0 * f, np.cos(turn / 2)), 1),  # goes round the bar, so the elbow comes out beside the body
+        np.stack((WAY[s] * np.cos(turn / 2), 0.1 + 0 * f, np.sin(turn / 2)), 1),
         w,
         0.66 * p.key((0, pull[0] - 0.3, 0.3), (pull[0], b + shut[1], 1), (p.seconds - 0.4, 0.3)),
     )
     u = p.key((0, pull[1] - 0.2, 0), (a, b, 1), (b + 0.7, 0))
     c = cycle(p, 1)
-    find = touch + np.stack((WAY[o] * (0.20 + 0.05 * np.sin(c)), 0.06 + 0.10 * np.sin(2 * c), 0.02 + 0.03 * np.cos(c) + 0 * f), 1)
+    find = touch + np.stack(
+        (WAY[o] * (max(0.20, 0.29 - WAY[s] * touch[0]) + 0.05 * np.sin(c)), 0.06 + 0.10 * np.sin(2 * c), 0.02 + 0.03 * np.cos(c) + 0 * f), 1
+    )
     hold(p, o, find, (0, 0.0, 1), FLAT, u, 0.3)
     low(p, touch, w)
     looks_at(p, touch + [WAY[o] * 0.15, 0, 0.35], w)
     p.head[:, 1] += 0.12 * u * np.sin(c)
+    room = p.key((0, pull[0] - 0.7, 0), (pull[0] + 0.2, b + shut[1] - 0.1, 1), (p.seconds - 0.2, 0))
+    aside = -WAY[s] * room * np.clip((0.5 - touch[2]) / 0.14, 0, 1) * (touch[1] > 0.7 * p.size)  # a door that opens close by needs room
+    p.legs[s].load = 1 - 0.75 * np.abs(aside)  # so the weight goes to the other leg
+    p.trunk[:, 2] -= 0.10 * aside
+    p.works(s, touch, pull[0], b + shut[1])
+    p.works(o, touch, a, b)
     return p
 
 
@@ -276,7 +286,10 @@ def wipe(body, fps, touch, x=0.17, y=0.0, z=0.08, times=3, stays=4.0, upright=Fa
     looks_at(p, touch, w)
     if tool or touch[1] < 0.6:  # the other hand holds the pan, or leans on the edge
         o = "l" if s == "r" else "r"
-        hold(p, o, touch + [WAY[o] * max(0.21, 0.13 + x), 0.02 if not tool else -0.06, -0.10 * (not tool)], FORWARD, FLAT, w, 0.35)
+        hold(p, o, touch + [WAY[o] * max(0.21, 0.17 + x), 0.02 if not tool else -0.06, -0.10 * (not tool)], FORWARD, FLAT, w, 0.35)
+    p.works(s, touch, *p.parts["loop"])
+    if tool or touch[1] < 0.6:
+        p.works(o, touch, *p.parts["loop"])
     return p
 
 
@@ -291,6 +304,8 @@ def chop(body, fps, touch, stays=4.0, times=12):
     hold(p, "l", touch + np.stack((0.09 + 0.05 * along, 0.045 + 0 * c, 0 * c), 1), (-0.6, -0.45, 0.7), FLAT, w, 0.5)
     p.head[:, 0] += 0.006 * w * beat
     looks_at(p, touch, w)
+    for s in "rl":
+        p.works(s, touch, *p.parts["loop"])
     return p
 
 
@@ -307,6 +322,7 @@ def pour(body, fps, touch, stays=4.0):
     a.up = np.stack((WAY[s] * (1 - 0.1 * tip), 0.25 + 0.2 * tip, 0 * tip), 1)
     p.trunk[:, 2] += -WAY[s] * 0.05 * w * tip
     looks_at(p, touch, w)
+    p.works(s, touch, *p.parts["loop"])
     return p
 
 
@@ -316,8 +332,9 @@ def wash(body, fps, touch, stays=4.0, times=7):
     p, w = lasting(body, fps, stays)
     touch, c = np.asarray(touch, float), cycle(p, times)
     for s in SIDES:
-        rub = np.stack((WAY[s] * (0.030 + 0.006 * np.cos(2 * c)), 0.015 + 0.012 * WAY[s] * np.cos(c), 0.026 * WAY[s] * np.sin(c)), 1)
+        rub = np.stack((WAY[s] * (0.050 + 0.006 * np.cos(2 * c)), 0.015 + 0.012 * WAY[s] * np.cos(c), 0.026 * WAY[s] * np.sin(c)), 1)
         hold(p, s, touch + rub, (-WAY[s] * 0.35, -0.25, 0.9), (WAY[s], 0.45, 0.1), w, 0.32 + 0.08 * np.sin(c))
+        p.works(s, touch, *p.parts["loop"])
     p.pelvis[:, 0] += 0.10 * w
     looks_at(p, touch, w)
     return p
@@ -334,6 +351,7 @@ def face_wash(body, fps, touch, stays=5.0):
     for s in SIDES:
         a = p.arms[s]
         hold(p, s, touch + [WAY[s] * 0.045, 0, 0], (-WAY[s] * 0.3, 0, 1), (WAY[s] * 0.3, -1, 0), w, 0.35)
+        p.works(s, touch, *p.parts["loop"])
         a.near = [("head", body.mouth() + np.stack((WAY[s] * 0.040 + 0 * rub, 0.035 + 0.022 * rub, 0.030 + 0 * rub), 1), w * lift)]
         f = lift[:, None]
         a.way = a.way * (1 - f) + np.array([-WAY[s] * 0.25, 1, 0.1]) * f
@@ -419,14 +437,15 @@ def stick(body, fps, stays=4.0, x=0.26, z=0.05, times=3, lean=0.16, one=False):
     p, w = lasting(body, fps, stays)
     k, c = p.size, cycle(p, times)
     go = np.stack((x * np.sin(c), 0.02 * np.cos(2 * c), z * np.cos(c)), 1) * k
-    hold(p, "r", np.array([-0.16 if one else -0.12, 0.93 if one else 0.92, 0.36]) * k + go, (0.25, -0.25, 1), (-0.9, 0.5, 0.1), w, 0.68)
+    hold(p, "r", np.array([-0.22 if one else -0.12, 0.93 if one else 0.92, 0.36]) * k + go, (0.25, -0.25, 1), (-0.9, 0.5, 0.1), w, 0.68)
     if not one:
-        hold(p, "l", np.array([0.10, 1.20, 0.26]) * k + go * [0.45, 1, 0.5], (-0.75, 0.05, 0.7), (0.2, 0.75, 0.6), w, 0.68)
+        ahead = np.outer(np.maximum(-np.sin(c), 0) * x / 0.26, [0, 0, 0.06 * k])  # its shoulder comes forward when the other hand goes away
+        hold(p, "l", np.array([0.10, 1.20, 0.35]) * k + go * [0.45, 1, 0.5] + ahead, (-0.75, 0.05, 0.7), (0.2, 0.75, 0.6), w, 0.68)
         for s, out in (("l", [1.0, -0.15, 0.1]), ("r", [1.0, -0.45, 0.1])):  # the elbows stay beside the body when the stick comes close
             p.arms[s].elbow = np.array(out) * w[:, None]
     p.pelvis[:, 0] += lean * 0.5 * w
     p.trunk[:, 0] += lean * w * (1 + 0.5 * z / 0.24 * np.cos(c))
-    p.trunk[:, 1] += 0.16 * w * np.sin(c) * x / 0.26
+    p.trunk[:, 1] += 0.42 * w * np.sin(c) * x / 0.26
     p.hips[:, 0] += 0.035 * w * np.sin(c) * x / 0.26
     p.hips[:, 2] += 0.05 * w * np.cos(c) * z / 0.24
     p.legs["l"].at[:, 2], p.legs["r"].at[:, 2] = 0.0, 0.0
@@ -490,6 +509,7 @@ def stay(body, fps, stays=6.0, what="mirror", touch=(0, 1.05, 0.29)):
     elif what == "rail":
         for s in SIDES:
             hold(p, s, np.asarray(touch) + [WAY[s] * 0.24 * k, 0.015, 0], (WAY[s] * 0.15, 0, 1), FLAT, w, 0.55)
+            p.works(s, touch, *p.parts["loop"])
         p.pelvis[:, 0] += 0.16 * w
         p.trunk[:, 0] += 0.14 * w
         p.head[:, 0] -= 0.22 * w

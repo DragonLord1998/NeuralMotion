@@ -2,8 +2,11 @@
 
 import numpy as np
 
-from .body import ARM, LEG, SIDES, Body
-from .turns import arc, back, between, ramp, soft, turned, unit
+from .body import ARM, LEG, SIDES, WAY, Body
+from .limits import D, apart, table, together
+from .turns import UP, arc, back, between, frame, ramp, soft, turned, unit, vectors
+
+X, Y = np.array([1.0, 0.0, 0.0]), UP
 
 
 def bend(S, E, X, goal, stretch=0.9985, pole=None):
@@ -48,6 +51,23 @@ def move(body, R, P, bones, goal, stretch=0.9985, pole=None, keep=True):
     if keep:
         R[:, body.below[c]] = end
     return X
+
+
+def set_arm(body, R, P, s, palm, hand, pole):
+    """an arm laid anew, in place: the middle of the palm at `palm`, the hand turned like `hand` as far as the wrist goes, the elbow to the
+    side of `pole`. The elbow stays a hinge, and the forearm turns along with the hand"""
+    a, b, c = (body.roles[f"{r}_{s}"] for r in ARM)
+    line, (axis, low, high) = WAY[s] * X, table(f"hand_{s}")
+    rest, H = frame(line, WAY[s] * Y).T, hand
+    for _ in range(3):  # what the wrist cannot do moves the palm
+        E, W = bend(P[:, a], P[:, b], P[:, c], palm - np.einsum("nab,b->na", H, body.palm(s)), 0.9985, pole)
+        d = unit(W - P[:, a])
+        hinge = np.cross(d, unit(pole - d * (pole * d).sum(-1, keepdims=True)))
+        upper, fore = frame(E - P[:, a], hinge) @ rest, frame(W - E, hinge) @ rest
+        fore = fore @ turned(np.clip((vectors(back(fore) @ hand) @ line) * 0.6, -1.5, 1.5)[:, None] * line)
+        H = fore @ together(np.clip(apart(back(fore) @ hand, axis), low + 2 * D, high - 2 * D), axis)
+    for j, M in ((a, upper), (b, fore), (c, H)):
+        body.turn(R, j, M @ back(R[:, j]))
 
 
 def side(body, R, P, bones):

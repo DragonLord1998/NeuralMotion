@@ -308,7 +308,7 @@ def clap(body, fps, times=6, every=0.36):
     chest = body.at("chest")[1] + 0.09 * k
     for s in SIDES:
         a = p.arms[s]
-        a.goal[:] = np.stack((WAY[s] * (0.125 * k - 0.112 * k * beat), chest + 0.02 * k * beat, 0.36 * k + 0 * beat), 1)
+        a.goal[:] = np.stack((WAY[s] * (0.145 * k - 0.112 * k * beat), chest + 0.02 * k * beat, 0.36 * k + 0 * beat), 1)
         a.on = w
         a.way[:], a.up[:], a.held = [-WAY[s] * 0.15, 0.62, 0.80], [WAY[s], 0.1, 0.25], w
         a.grip = RELAXED * (1 - 0.8 * w)

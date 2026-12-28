@@ -20,15 +20,9 @@ FOLDERS = (HERE / "motions", HERE.parent / "motions")  # installed, or a copy of
 LIKE = dict(
     bed_alarm="sleep_stretch",
     bed_bounce="bed_sit",
-    bed_fold="low_wipe",
     bed_jump="jump",
     bed_make="low_wipe",
-    blanket_off="bed_sleep",
-    blanket_up="bed_sleep",
-    clothes_fold="table_wipe",
     dress_spin="turn_around",
-    jacket_on="dress_smooth",
-    pillow_shake="low_wipe",
     shower_face="face_wash",
     sleep_restless="sleep_side",
 )

@@ -426,6 +426,43 @@ def test_book_in_bed():
         assert abs(wide - 179).max() < 10 and look > 0.8 and "hand_l" not in m.about.get("misses", {})
 
 
+def test_soft_things():
+    """with a blanket, a pillow, a jacket and a cup in the hands: these go together, and as far as they have to"""
+    for who, body in (("Sam", SAM), ("Alex", Body(figure.load("alex")))):
+        words = []
+        for name in "blanket_up blanket_off pillow_shake coat_look bed_fold jacket_on walk_cup".split():
+            m = nm.get(name) if body is SAM else nm.make(name, body, fps=30)
+            R, hips = body.open(m)
+            P, t = body.places(R, hips), np.arange(len(R)) / m.fps
+            l, r = (P[:, body.roles[f"hand_{s}"]] + R[:, body.roles[f"hand_{s}"]] @ body.palm(s) for s in "lr")
+            a, b = m.parts.get("loop", (0, len(R)))
+            wide = np.linalg.norm(l - r, axis=1)[a:b]
+            if name.startswith("blanket"):  # between chest and belly, with the edge held straight
+                q = body.roles["chest"]
+                along = [((x - P[:, q]) * R[:, q, :, 1]).sum(1)[a:b] for x in (l, r)]
+                words.append(
+                    f"{name}: hands {100 * wide.min():.0f} to {100 * wide.max():.0f} cm apart, {100 * np.ptp(along[0]):.0f} cm along the body"
+                )
+                assert np.ptp(wide) < 0.04 and np.ptp(along[0]) > 0.2 and abs(along[0] - along[1]).max() < 0.02
+            elif name in ("pillow_shake", "coat_look"):  # a stiff thing between the palms, back in its place at the end of the loop
+                words.append(f"{name}: {100 * wide.min():.0f} to {100 * wide.max():.0f} cm")
+                back = max(np.linalg.norm(x[b] - x[a]) for x in (l, r))
+                assert np.ptp(wide) < 0.02 and np.ptp(l[a:b, 1]) > 0.2 and back < 0.01, (who, name, wide.min(), wide.max(), back)
+            elif name == "bed_fold":
+                k = [round(x * m.fps) for x in (m.about["touch"][0]["start"], m.about["touch"][0]["end"])]
+                go = (l[k[1]] - l[k[0]]) * 100
+                words.append(f"{name}: {go[0]:.0f} cm to the left")
+                assert go[0] > 25 and abs(go[1]) < 6
+            elif name == "jacket_on":  # one arm after the other goes back into its sleeve
+                back = [t[(x - P[:, body.roles["chest"]])[:, 2].argmin()] for x in (r, l)]
+                words.append(f"{name}: sleeves at {back[0]:.1f} and {back[1]:.1f} s")
+                assert back[1] - back[0] > 1
+            else:
+                words.append(f"{name}: the hand goes up and down by {1000 * np.ptp(r[:, 1]):.0f} mm")
+                assert np.ptp(r[:, 1]) < 0.02 and np.ptp(r[:, 0]) < 0.03
+        print(f"      {who}: " + "; ".join(words))
+
+
 def test_hands_lie_on_surfaces():
     """no hand goes into the table, the worktop or the window that it works on"""
     nm.rules.every()
@@ -539,7 +576,9 @@ def test_good_enough():
 
 
 # here feet strike the floor and arms swing: (feet and shins, everything else), in g. Elsewhere nobody is in a hurry
-LIVELY = dict(jump=(11, 10), jump_joy=(11, 10), jog=(11, 5), walk_brisk=(10, 6), walk=(8, 4), jumping_jack=(5, 5), exercise_jog=(5, 4))
+LIVELY = dict(
+    jump=(11, 10), jump_joy=(11, 10), jog=(11, 5), walk_brisk=(10, 6), walk=(8, 4), walk_cup=(7, 4), jumping_jack=(5, 5), exercise_jog=(5, 4)
+)
 QUIET = 4, 4
 
 

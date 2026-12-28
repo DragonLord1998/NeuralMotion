@@ -24,6 +24,8 @@ def free(p, s, w, *keys):
 @rule("sleep_stretch", "Stretch in bed", what="stretch")
 @rule("sleep_side", "Sleep on the side", what="side")
 @rule("bed_read", "Read in bed", what="read", prop=0.55, stays=8.0)
+@rule("blanket_up", "Pull up the blanket", what="cover", stays=7.0)
+@rule("blanket_off", "Throw the blanket off", what="uncover", stays=7.0)
 @rule("sofa_lie", "Lie on the sofa", at=(0.30, 0.43, -0.59), what="behind", prop=0.12)
 def lie(body, fps, seat=None, at=(0.19, 0.52, -0.68), what="sleep", prop=0.06, coming=6.0, stays=6.0, going=5.6):
     """prop: how far the back is raised by a pillow, or by the end of the bath, in radians"""
@@ -173,6 +175,38 @@ def _(p, w, spot, down):
         a.elbow = np.array([0.55, -0.85, 0.1]) * w[:, None]
     p.head[:, 0] += 0.46 * w
     p.head[:, 1] += 0.05 * w * line
+
+
+def blanket(p, w, low, high, u):
+    """both hands hold the edge of a blanket on the body: at `low` of the belly, or, as far as u says, at `high` of the chest"""
+    for s in SIDES:
+        a = p.arms[s]
+        hold(p, s, a.goal.copy(), [-WAY[s] * 0.75, 0.30, 0.15], [0, 0.10, 1], w, 0.78)
+        a.near = [
+            ("spine", p.body.front("spine", WAY[s] * 0.155, low, 0.045), w),
+            ("chest", p.body.front("chest", WAY[s] * 0.155, high, 0.045), w * u),
+        ]
+        a.elbow = np.array([1.0, -0.5, -0.2]) * w[:, None]
+
+
+@act("cover")
+def _(p, w, spot, down):
+    """pulls it from the belly up to the chest; there it lies a while, then the hands go down for the next time"""
+    u = once(p, (0, 0), (0.26, 1), (0.80, 1), (0.97, 0))
+    blanket(p, w, 0.06, 0.62, u)
+    p.head[:, 0] += w * (0.10 + 0.14 * once(p, (0, 1), (0.25, 0.6), (0.45, 0), (0.8, 0), (0.95, 1)))
+    p.head[:, 1] += 0.06 * w * p.wave(1)
+
+
+@act("uncover")
+def _(p, w, spot, down):
+    """pushes it down from the chest with both hands, and a knee helps"""
+    u = once(p, (0, 1), (0.05, 1), (0.23, 0), (0.70, 0), (0.92, 1))
+    blanket(p, w, 0.02, 0.60, u)
+    kick = w * once(p, (0, 0), (0.18, 1), (0.42, 0), (0.95, 0))
+    g = p.legs["r"]
+    g.v = g.v + (np.array([0.08, -0.78, 0.16]) - g.v) * kick[:, None]
+    p.head[:, 0] += w * (0.08 + 0.18 * once(p, (0, 0.6), (0.2, 1), (0.45, 0), (0.75, 0)))
 
 
 # ---- on the floor ----

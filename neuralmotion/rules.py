@@ -30,7 +30,7 @@ def rule(name, label, **options):
 
 def every():
     """{name: label} of all rules"""
-    from . import lying, seats, things  # noqa: F401 (they add their own to the list)
+    from . import linen, lying, seats, things  # noqa: F401 (they add their own to the list)
 
     return {k: v[1] for k, v in MADE.items()}
 
@@ -114,8 +114,10 @@ def idle(body, fps, seconds=8.0, weight=0.0, look=0.0):
 @rule("walk", "Walk")
 @rule("walk_slow", "Stroll", speed=0.75)
 @rule("walk_brisk", "Walk briskly", speed=1.65)
-def walk(body, fps, speed=1.2, width=1.0, bounce=1.0, arms=1.0):
-    """two steps on the spot, the floor runs under them; speed in metres a second for an average adult"""
+@rule("walk_cup", "Walk with a cup", speed=0.95, bounce=0.8, cup=True)
+def walk(body, fps, speed=1.2, width=1.0, bounce=1.0, arms=1.0, cup=False):
+    """two steps on the spot, the floor runs under them; speed in metres a second for an average adult. cup: the right hand carries one and
+    keeps it steady while the body goes up and down"""
     k = body.tall / 0.88
     v = speed * k**0.5
     step = 0.62 * k * (speed / 1.2) ** 0.55
@@ -155,6 +157,11 @@ def walk(body, fps, speed=1.2, width=1.0, bounce=1.0, arms=1.0):
     p.trunk[:, 0], p.trunk[:, 1], p.trunk[:, 2] = 0.02 * much, 0.165 * much * a(0.04), -0.055 * a(0.17)
     p.head[:, 0], p.head[:, 1], p.head[:, 2] = -0.03 * much + 0.008 * np.cos(2 * c * (f - 0.2)), -0.08 * much * a(0.04), 0.012 * a(0.17)
     p.about["travel"] = [0.0, 2 * step / body.tall]
+    if cup:
+        from .seats import hold
+
+        p.trunk[:, 1] *= 0.5
+        hold(p, "r", np.array([-0.17, 1.03, 0.30]) * p.size, (0.45, 0.15, 0.9), (-0.9, 0.3, 0.1), np.ones(p.n), 0.6)
     return p
 
 

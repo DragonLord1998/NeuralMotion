@@ -21,6 +21,8 @@ def mirrored_notes(about):
     about, flip = dict(about), lambda p: [-p[0], *p[1:]]
     if "feet" in about:
         about["feet"] = {other(f"_{s}")[1]: v for s, v in about["feet"].items()}
+    if "face" in about:
+        about["face"] = sorted(other(f"_{s}")[1] for s in about["face"])
     if "touch" in about:
         about["touch"] = [dict(t, hand=other(f"_{t['hand']}")[1], **{k: flip(t[k]) for k in ("at", "palm") if k in t}) for t in about["touch"]]
     for k in ("travel", "seat", "ends"):

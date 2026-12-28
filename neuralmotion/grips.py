@@ -17,7 +17,7 @@ END = [0.084, 0.042, 0], [-0.15, -0.87, 0.45]  # and the upper hand, which lies 
 OPEN = [0.075, 0.026, 0]  # what lies on the open palm
 BRISTLES = [0.137, 0.077, -0.005], [0.288, 0.895, 0.341], [-0.531, -0.148, 0.834]  # of a toothbrush, where they look, and its handle goes
 CUP = [0.083, 0.060, -0.007], [-0.886, 0.465, -0.043]  # its handle, and where the front of the cup is, a quarter turn from the handle
-APPLE = [0.118, 0.052, 0.007]  # its middle
+APPLE = [0.082, 0.052, 0.007]  # its middle
 
 
 def axes(s, way, up):
@@ -55,4 +55,4 @@ def drinks(body, s, way, up):
 
 def bites(body, s, way, up):
     """the same for an apple"""
-    return palm_for(body, s, [0, 0, 0.034], APPLE, way, up)[0]
+    return palm_for(body, s, [0, 0, 0.037], APPLE, way, up)[0]

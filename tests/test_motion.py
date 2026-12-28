@@ -351,8 +351,11 @@ def test_at_the_lips():
             q, put = body.roles["head"], lambda place: in_the_hand(body, R, P, "r", place)
             lips = P[:, q] + R[:, q] @ body.mouth()
             if name == "teeth_brush":
-                looks = ((put(None) @ np.array(grips.BRISTLES[1])) * R[:, q, :, 2]).sum(1)  # -1: straight at the teeth
-                assert looks.max() < -0.85, (who, looks.max())
+                looks, handle = (np.einsum("nba,nb->na", R[:, q], put(None) @ np.array(v)) for v in grips.BRISTLES[1:])  # as the head sees it
+                assert looks[:, 2].max() < -0.7, (who, looks.max(0))  # at the teeth
+                assert handle[:, 0].max() < -0.7 and handle[:, 2].min() > 0.05, (who, handle.max(0), handle.min(0))  # and away from the cheek
+                palm = np.einsum("nba,nb->na", R[:, q], P[:, body.roles["hand_r"]] + R[:, body.roles["hand_r"]] @ body.palm("r") - lips)
+                assert palm[:, 1].max() < -0.03, (who, palm.max(0))  # the hand is not in front of the mouth
                 off = np.linalg.norm(put(grips.BRISTLES[0]) - lips, axis=1)
             elif name == "eat_apple":
                 off = np.linalg.norm(put(grips.APPLE) - lips, axis=1) - 0.036
@@ -457,6 +460,31 @@ def test_soles_on_the_floor():
     found = nm.faults(nm.get("idle_calm"), alex)  # one made for flat feet
     print(f"      Sam's movement on Alex: {nm.check.words(found)}")
     assert "sole" in found
+
+
+def test_face_stays_free():
+    """nobody bends down to the broom until hand and stick are in the face"""
+    for who, body in (("Sam", SAM), ("Alex", Body(figure.load("alex")))):
+        for name in ("broom_sweep", "mop_floor"):
+            m = nm.get(name) if body is SAM else nm.make(name, body, fps=30)
+            R, hips = body.open(m)
+            a, b = m.parts["loop"]
+            P = body.places(R, hips)[a:b]
+            back_ = P[:, body.roles["neck"]] - P[:, body.roles["hips"]]
+            bent = np.degrees(np.arccos(back_[:, 1] / np.linalg.norm(back_, axis=1)))
+            found = nm.faults(m, body, face=0.12)
+            print(
+                f"      {who}, {name}: the back is bent by {np.median(bent):.0f} degrees, at most {bent.max():.0f}; {nm.check.words(found) or 'good'}"
+            )
+            assert np.median(bent) < 25 and bent.max() < 32 and not found
+        found = nm.faults(nm.make("shelf_put", body, fps=30, touch=(0, 1.28, 0.36)), body)
+        print(f"      {who}, shelf_put at a near shelf: {nm.check.words(found) or 'good'}")
+        assert not found
+    m = nm.get("teeth_brush")
+    assert m.about["face"] == ["r"] and not nm.faults(m, SAM)
+    found = nm.faults(Motion(m.bones, m.turns, m.hips, m.fps, m.loop, m.name, m.parts, {k: v for k, v in m.about.items() if k != "face"}), SAM)
+    print(f"      brushing the teeth, if nobody had said that the hand belongs there: {nm.check.words(found)}")
+    assert set(found) == {"face"} and nm.check.worst(found) > 1
 
 
 def test_good_enough():

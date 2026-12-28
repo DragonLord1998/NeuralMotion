@@ -248,6 +248,14 @@ class Body:
         near = x[(np.abs(x[:, 1] - h[1] - y) < 0.24 * wide) & (np.abs(x[:, 0] - h[0]) < 0.4 * wide), 2]
         return np.array([0, y, near.max() - h[2] if len(near) else 1.3 * wide])
 
+    def face(self):
+        """the skin from the chin to the eyes, as a part. Gives its name for `skin`"""
+        if "face" not in self.parts:
+            i = self.on("head", below=True)
+            off = self.c.points[i] - self.at("head") - self.mouth() - np.array([0, 0.03, 0])
+            self.part("face", i[(np.linalg.norm(off, axis=1) < 0.085) & (off[:, 2] > -0.05)], 120)
+        return "face"
+
     def trunk(self, high):
         """a height in the common pose: 0 at the joints of the hips, 1 at the neck"""
         low = self.at("thigh_l")[1]

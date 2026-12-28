@@ -1,6 +1,6 @@
 """Whether a movement is good enough to be shown on a body, and if not, why.
 
-    faults(motion, character)      {} if it is good, else {"arm": (0.072, 0.02)}: how much it is, and how much it may be at most
+    faults(motion, character)      {} if it is good, else {"arm": (0.072, 0.02)}: how much it is, and how much it may be
     words(faults)                  the same for people
     worst(faults)                  one number to compare two movements: 0 is good, 2 is twice as much as may be
 
@@ -8,12 +8,15 @@ What is made for a body and a place need not be good: a drawer can come out so f
 movement may be the better one."""
 
 import numpy as np
-from scipy.ndimage import minimum_filter1d
+from scipy.ndimage import maximum_filter1d, minimum_filter1d
+from scipy.spatial import cKDTree
 
-from .body import Body
+from .body import SIDES, Body
 
 # metres, degrees, g
-LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, sole=0.008, floor=0.01, joint=15.0, jolt=4.0)
+LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, sole=0.008, floor=0.01, joint=15.0, jolt=4.0, face=0.10)
+LEAST = ("face",)  # here less is worse
+PASSING = 0.5  # of that distance are enough for a moment
 WORDS = dict(
     hand="a hand is {} beside its place",
     arm="an arm goes {} into the body",
@@ -24,6 +27,7 @@ WORDS = dict(
     floor="it goes {} into the floor",
     joint="a joint goes {} beyond its range",
     jolt="the hardest jolt is {}",
+    face="a hand or a forearm is {} from the face",
 )
 QUICK = 12.0  # g, for walking and jumping, where feet strike the floor
 
@@ -60,13 +64,18 @@ def faults(motion, character, wish=None, **limits):
         joint=max(over(motion, body).values(), default=0.0),
         jolt=max(jolts(motion, body).values()),
     )
+    near = from_the_face(motion, body, R, P)
+    lasts = float(maximum_filter1d(near, 3).min())  # for a quarter of a second at least
     if "seat" in about and "loop" in motion.parts:
         k = slice(*motion.parts["loop"])
         off = body.lowest(body.skin_of("seat" if about["seat"][1] > 0.2 else "ground"), R[k], P[k]) - about["seat"][1]
         much["seat"] = float(np.abs(off).max()) + sum(abs(s[1]) for s in seat)
     most = {**LIMITS, **({} if {"seat", "touch"} & set(about) else dict(jolt=QUICK)), **limits}
+    much["face"] = lasts
+    if lasts >= most["face"]:  # a hand on its way up to a shelf may pass a little nearer
+        much["face"], most["face"] = float(near.min()), PASSING * most["face"]
     much = {k: round(v, 1 if k in ("joint", "jolt") else 3) for k, v in much.items()}
-    return {k: (v, most[k]) for k, v in much.items() if v > most[k]}
+    return {k: (v, most[k]) for k, v in much.items() if (v < most[k] if k in LEAST else v > most[k])}
 
 
 def hangs(body, s, R, P, on, fps):
@@ -76,14 +85,24 @@ def hangs(body, s, R, P, on, fps):
     return float(body.heights(s, R[k], P[k])[on[k]].max()) if k.any() else 0.0
 
 
+def from_the_face(motion, body, R, P):
+    """how near a hand or a forearm is to the face, ten times a second; not those that are meant to be at the head"""
+    k = slice(0, None, max(1, round(motion.fps / 10)))
+    arms = [f"lower_{s}" for s in SIDES if s not in motion.about.get("face", ())]
+    if not arms or not len(body.parts[body.face()][0]):
+        return np.full(1, 9.0)
+    skin = body.skin("face", R[k], P[k])
+    return np.min([[cKDTree(y).query(x)[0].min() for x, y in zip(body.skin(a, R[k], P[k]), skin)] for a in arms], 0)
+
+
 def places(about):
     return dict(seat=about.get("seat"), touch=next((t["at"] for t in about.get("touch", ())), None))
 
 
 def worst(found):
-    return max((v / most for v, most in found.values()), default=0.0)
+    return max((most / max(v, most / 10) if k in LEAST else v / most for k, (v, most) in found.items()), default=0.0)
 
 
 def words(found):
     unit = lambda k, v: f"{v:g} degrees" if k == "joint" else f"{v:g} g" if k == "jolt" else f"{1000 * v:.0f} mm"
-    return "; ".join(f"{WORDS[k].format(unit(k, v))}, at most {unit(k, most)}" for k, (v, most) in found.items())
+    return "; ".join(f"{WORDS[k].format(unit(k, v))}, at {'least' if k in LEAST else 'most'} {unit(k, most)}" for k, (v, most) in found.items())

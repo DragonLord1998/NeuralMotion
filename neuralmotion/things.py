@@ -213,6 +213,10 @@ def handle(
     between = body.at("hips")[1] - 0.05 < touch[1] < body.at("chest")[1] - 0.10 and abs(touch[0]) < 0.2
     if between and near > 0.08 and not both and not again:  # just before the chest, where the upper arm would go through it
         makes_room(p, near, 0.05, end - 0.1)
+    near = 0.33 - touch[2] - start[2]
+    before = touch[1] > body.at("chest")[1] and start[2] < 0 and abs(touch[0] + start[0]) < 0.2
+    if before and near > 0.04:  # what is put on a near shelf would be brought past the face
+        makes_room(p, near, 0.05, end - 0.1)
     for h in hands:
         p.works(h, touch, at, end)
     return p
@@ -406,7 +410,7 @@ def soap(body, fps, stays=5.0):
         hold(p, s, (0, 1, 0.3), (-WAY[s] * 0.9, 0.35, 0.1), (WAY[s] * 0.1, 0, 1), w, 0.15)
         a.near = [("chest", off, w)]
         a.elbow = np.array([0.85, -0.5, 0.1]) * w[:, None]
-    p.head[:, 0] += 0.12 * w
+    p.head[:, 0] -= 0.10 * w  # the chin is out of the way
     p.trunk[:, 1] += 0.06 * w * np.sin(cycle(p, 2))
     return p
 
@@ -437,8 +441,9 @@ def brush(body, fps, stays=5.0, times=14, x=0.014, what="teeth"):
     a, c = p.arms["r"], cycle(p, times)
     hold(p, "r", (0, 1, 0.3), (0.75, 0.5, -0.2), (-0.4, 0.2, 0.9), w, 0.6)
     if what == "teeth":
-        # the bristles are at the teeth and look at them, the handle goes out to the right
-        a.way[:], a.up[:] = way, up = held_along("r", *BRISTLES[1:], (0, 0, -1), (-1, -0.25, 0.35))
+        # the bristles are at the teeth and look at them, from below: so the hand is beside the chin, not in front of the mouth. The handle goes
+        # out to the right and ahead, away from the cheek
+        a.way[:], a.up[:] = way, up = held_along("r", *BRISTLES[1:], (-0.35, 0.5, -0.8), (-1, -0.2, 0.5))
         a.beside = palm_for(body, "r", (0, 0, 0), BRISTLES[0], way, up)[0]
         off = body.mouth() + np.stack((x * np.sin(c) + 0.02 * np.sin(cycle(p, 1)), 0.004 * np.cos(c), -0.006 + 0 * c), 1)
         p.head[:, 0] += 0.08 * w
@@ -472,19 +477,20 @@ def snack(body, fps, stays=6.0, what="drink"):
 LONG = 1.405  # metres from the floor to the upper hand, along a broom or a mop
 
 
-@rule("broom_sweep", "Sweep the floor", x=0.26, z=0.05, lean=0.16)
-@rule("mop_floor", "Mop the floor", x=0.30, z=0.10, lean=0.24, times=2)
+@rule("broom_sweep", "Sweep the floor", x=0.26, z=0.05, lean=0.02)
+@rule("mop_floor", "Mop the floor", x=0.30, z=0.10, lean=0.03, times=2)
 @rule("vacuum_clean", "Vacuum", x=0.05, z=0.24, lean=0.20, times=2, one=True)
-def stick(body, fps, stays=4.0, x=0.26, z=0.05, times=3, lean=0.16, one=False):
+def stick(body, fps, stays=4.0, x=0.26, z=0.05, times=3, lean=0.02, one=False):
     """both hands on a long handle, or one on that of the vacuum cleaner"""
     p, w = lasting(body, fps, stays)
-    k, c = p.size, cycle(p, times)
+    k, c = body.arm("l") / 0.481, cycle(p, times)  # by the arms: with long legs and usual arms one would have to bend down to the stick
     if one:
         go = np.stack((x * np.sin(c), 0.02 * np.cos(2 * c), z * np.cos(c)), 1) * k
-        hold(p, "r", np.array([-0.22, 0.93, 0.36]) * k + go, (0.25, -0.25, 1), (-0.9, 0.5, 0.1), w, 0.68)
+        hold(p, "r", np.array([-0.22 * k, body.shoulder - 0.40 * k, 0.36 * k]) + go, (0.25, -0.25, 1), (-0.9, 0.5, 0.1), w, 0.68)
     else:  # one stick runs through both hands down to the floor, so they are where it is
-        high = min(1.20 * k, 0.88 * LONG)  # somebody tall takes it at its end all the same
-        top = np.array([0.09 * k, high, 0.35 * k]) + np.stack((0.30 * x * np.sin(c), 0.015 * np.cos(2 * c), 0.4 * z * np.cos(c)), 1) * k
+        # the upper hand is below the breastbone, so the face stays free. Somebody tall takes the stick at its end all the same
+        high = min(body.shoulder - 0.22 * k, 0.88 * LONG)
+        top = np.array([0.09 * k, high, 0.30 * k]) + np.stack((0.30 * x * np.sin(c), 0.015 * np.cos(2 * c), 0.4 * z * np.cos(c)), 1) * k
         out = np.sqrt(LONG**2 - top[:, 1] ** 2)  # how far its lower end is from below its upper one
         side = -0.62 + 1.9 * x * np.sin(c)  # which way it goes: ahead and to the right, and to and fro
         foot = top * [1, 0, 1] + np.stack((np.sin(side), 0 * side, np.cos(side)), 1) * out[:, None]
@@ -492,7 +498,7 @@ def stick(body, fps, stays=4.0, x=0.26, z=0.05, times=3, lean=0.16, one=False):
         way, up = held_along("l", END[1], (1, 0, 0), stick, (-0.75, 0.1, 0.7))
         hold(p, "l", palm_for(body, "l", top, END[0], way, up), way, up, w, 0.68)
         way, up = held_along("r", STICK[1], (1, 0, 0), stick, (0.5, -0.2, 0.9))
-        hold(p, "r", palm_for(body, "r", top - stick * (0.32 + 0.4 * z * np.cos(c))[:, None] * k, STICK[0], way, up), way, up, w, 0.68)
+        hold(p, "r", palm_for(body, "r", top - stick * (0.28 + 0.4 * z * np.cos(c))[:, None] * k, STICK[0], way, up), way, up, w, 0.68)
         for s, out in (("l", [1.0, -0.15, 0.1]), ("r", [1.0, -0.45, 0.1])):  # the elbows stay beside the body when the stick comes close
             p.arms[s].elbow = np.array(out) * w[:, None]
     p.pelvis[:, 0] += lean * 0.5 * w
@@ -501,7 +507,7 @@ def stick(body, fps, stays=4.0, x=0.26, z=0.05, times=3, lean=0.16, one=False):
     p.hips[:, 0] += 0.035 * w * np.sin(c) * x / 0.26
     p.hips[:, 2] += 0.05 * w * np.cos(c) * z / 0.24
     p.legs["l"].at[:, 2], p.legs["r"].at[:, 2] = 0.0, 0.0
-    looks_at(p, (0, 0, 1.0), w)
+    looks_at(p, (0, 0, 1.0) if one else foot.mean(0) + 0.7 * (foot - foot.mean(0)), w)
     return p
 
 

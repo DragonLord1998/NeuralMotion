@@ -130,6 +130,12 @@ def desk(p, spot, touch, high=0.75):
     return d
 
 
+def looks_up(p, w):
+    """the same, but over sooner: the head comes up before the back bends to get up, or the face would meet the hands"""
+    b = p.parts["loop"][1]
+    return w * p.key((0, b, 1), (b + 0.4, 0))
+
+
 def on_table(p, d, hands="rl", thick=0.0):
     """these hands work on a table, or on something so thick that lies there"""
     for s in hands:
@@ -252,7 +258,7 @@ def write(p, w, spot, touch, up=0.0):
     push = p.key((0, b, 0), (b + 0.5, 1))  # who gets up leans over the hands: they go out and ahead, or the arms would be in the ribs
     for s in SIDES:
         p.arms[s].goal = p.arms[s].goal + np.outer(push, [WAY[s] * 0.10, 0, 0.05])
-    p.head[:, 0] += w * (0.42 - 0.40 * up)
+    p.head[:, 0] += looks_up(p, w) * (0.42 - 0.40 * up)
     p.head[:, 1] += w * (0.05 * (1 - line) - 0.05 + 0.22 * up)
     p.pelvis[:, 0] += 0.12 * w
     p.trunk[:, 0] += 0.16 * w * (1 - 0.5 * up)
@@ -325,7 +331,7 @@ def _(p, w, spot, touch):
 def _(p, w, spot, touch):
     tap = np.sin(2 * np.pi * 9 * turn_of(p)) * np.clip(np.sin(2 * np.pi * turn_of(p)), 0, 1) ** 0.5
     hold(p, "r", spot + np.array([-0.05, 0.40, 0.30]) * p.size, [0.45, 0.75, 0.45], [-0.25, -0.55, 0.8], w, 0.45 + 0.05 * tap)
-    p.head[:, 0] += 0.40 * w + 0.03 * w * p.wave(1)
+    p.head[:, 0] += 0.40 * looks_up(p, w) + 0.03 * w * p.wave(1)
 
 
 @act("laugh")

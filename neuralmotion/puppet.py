@@ -464,6 +464,9 @@ class Puppet:
         for t in self.about.get("touch", ()):  # only now it is known: a hand on a table is as high as its skin says
             t["palm"] = [round(float(x), 3) for x in self.arms[t["hand"]].goal[int(round(t["start"] * self.fps))]]
         tie = None
+        # hands that are meant to be at the head. The others stay out of the face
+        if at := [s for s, g in self.arms.items() if any(role == "head" and np.any(much) for role, _, much in g.near)]:
+            self.about["face"] = at
         if "loop" in self.parts:
             tie = [int(round(x * self.fps)) for x in self.parts["loop"]] + [0.6 * self.fps]
             R, hips = tied(R, hips, *tie)

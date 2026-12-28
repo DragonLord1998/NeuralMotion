@@ -16,6 +16,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] `faults` sees when the bone of an upper arm goes into the side of a full chest
 - [x] A ready movement fitted to another body, seat or tap while a page runs, in pieces of some milliseconds and with NumPy alone (`fit.py`)
 - [x] Movements for the dining chairs, which have more room now
+- [x] Movements on a character in a page without Python: `js/play.js`, within 0.2 mm of the engine, with steps as long as the legs of that body make them; and a demo with 47 of them ([demo](https://dragonlord1998.github.io/NeuralMotion/))
 
 ## In progress
 

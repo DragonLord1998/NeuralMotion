@@ -7,6 +7,9 @@
       "files": ["__init__.py", "library.py", "wishes.py"]
     }
   },
+  "modules": {
+    "play": "js/play.js"
+  },
   "files": {
     "index": ["motions/index.json"],
     "fitting": ["neuralmotion/fit.py", "neuralmotion/plain.py", "motions/holds.json"],

@@ -2,6 +2,10 @@
 
 Text in, clean character animation out: generated, repaired, looped and ready to blend.
 
+**[Open the demo](https://dragonlord1998.github.io/NeuralMotion/)**. 47 of the 128 ready movements on Alex and Sam. The two bars show when each foot carries weight, and the floor has a line every metre, so that a sliding foot would be seen at once. It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
+
+[![Alex in the warrior pose; beside it a list of movements and a timeline that shows when each foot carries](docs/demo.webp)](https://dragonlord1998.github.io/NeuralMotion/)
+
 ```bash
 git clone https://github.com/DragonLord1998/NeuralCharacterEngine
 git clone https://github.com/DragonLord1998/NeuralMotion
@@ -39,14 +43,28 @@ engine.play(m)                                # NeuralCharacterEngine
 
 **Where it stands (28 December 2026):** works, online: 128 ready movements, and movements made to measure for a body and a place. Being worked on: arms that hang loosely and keep clear of the chest. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
-## What works
+## Completed
 
-- [ ] Generate a movement from a sentence. `neuralmotion/generate.py` calls NVIDIA ARDY, which you install yourself. It is written but has **not been run from start to end** yet: see [docs/generate.md](docs/generate.md). Movements that ARDY had made elsewhere are read and repaired
 - [x] Move it onto any character of the series: from BVH, glTF, VRM and ARDY into [`.motion.json`](https://github.com/DragonLord1998/NeuralCharacterEngine/blob/main/docs/formats.md)
 - [x] Repair it: feet that do not slide, hands that reach their target, limbs that stay out of the body and the floor, joints within the range of a person, less trembling
 - [x] Make loops without a seam, and movements with a beginning, a middle and an end, such as sitting down
 - [x] Cut, join, mirror, blend, make faster, vary
 - [x] Movements made by rules, for any body, chair height or door handle, without any model or recording
+
+## Planned
+
+In progress:
+
+- [ ] Alex's arms: they are to hang loosely and swing, and keep clear of the chest while walking, squatting and sitting down
+- [ ] The studio fits movements while somebody is on the way (this part is done, the studio does not call it yet)
+
+Next:
+
+- [ ] Movements from a sentence, tried from start to end: `neuralmotion/generate.py` calls NVIDIA ARDY, which you install yourself. It is written, but has **not been run from start to end** yet: see [docs/generate.md](docs/generate.md)
+- [ ] Bouncing on the bed by a rule of its own
+- [ ] Reaching things below 0.5 m with one knee on the floor
+
+The full list, brought up to date with every change: [Roadmap.md](Roadmap.md).
 
 ## The ready movements
 
@@ -80,6 +98,22 @@ A movement made anew need not come out well: a drawer can stand so close that th
 ## From a web page, while it runs
 
 Everything here is also at `https://dragonlord1998.github.io/NeuralMotion/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: `fetch('https://dragonlord1998.github.io/NeuralMotion/motions/walk.motion.json')`. `browser.json` says what there is to load. Under `python` it names only the three files that find and load movements; they need NumPy and `nce`. The files that make and measure movements stand under `making` and need the whole of SciPy. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
+
+A movement on a character needs no Python there. `js/play.js` gives the bones, the same as the engine within 0.2 mm:
+
+```js
+import { Rig, mixed, readMovement } from 'https://dragonlord1998.github.io/NeuralMotion/js/play.js';
+
+const rig = new Rig(mesh);                    // what `loadCharacter` of NeuralShaders gives
+const walk = readMovement(await (await fetch('https://dragonlord1998.github.io/NeuralMotion/motions/walk.motion.json')).json());
+const ahead = rig.stride(walk);               // how far this body gets with each round; without it, they walk on the spot
+character.pose(rig.bones(walk.at(seconds, { ahead })));
+rig.bones(mixed(walk.at(1.2), wave.at(0), 0.3)); // on the way from one movement into another
+```
+
+A ready movement was made with Sam's legs. `rig.stride` measures the steps on the body that walks: on Alex the foot that carries then moves 3 mm instead of 28.
+
+The [demo](demo/main.js) is built on it. Its tests: `python tests/play.py | node tests/play.mjs` compares with the engine, and `node tests/demo.mjs` opens the page in a real browser.
 
 ### Movements to measure, for a whole home
 
@@ -161,15 +195,15 @@ Ready movements made for other bodies (`python tests/bodies.py`), the worst of 1
 
 Seven repos that fit together. Each one is meant to work alone, and all of them will share one character format and one motion format.
 
-| Repo | What it does |
-| --- | --- |
-| [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) | Loads a character and moves it: balance, pushes, falls, getting up, blending, gaze, touch |
-| [NeuralBody](https://github.com/DragonLord1998/NeuralBody) | Soft tissue, muscles, tendons, ribs and lungs, and how much blood and sweat reach the skin |
-| [NeuralShaders](https://github.com/DragonLord1998/NeuralShaders) | How a character looks: skin, eyes, lips, nails, hair, sweat and wetness |
-| **NeuralMotion** (you are here) | Turns text into animations that are cleaned, looped and ready to blend |
-| [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) | Cuts, sews and simulates clothes: fabrics, zips, buttons, belts, straps, elastic |
-| [NeuralHome](https://github.com/DragonLord1998/NeuralHome) | A furnished flat where a character can use everything |
-| [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) | Puts all parts together in one app |
+| Repo | What it does | Demo |
+| --- | --- | --- |
+| [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) | Loads a character and moves it: balance, pushes, falls, getting up, blending, gaze, touch | [open](https://dragonlord1998.github.io/NeuralCharacterEngine/) |
+| [NeuralBody](https://github.com/DragonLord1998/NeuralBody) | Soft tissue, muscles, tendons, ribs and lungs, and how much blood and sweat reach the skin | [open](https://dragonlord1998.github.io/NeuralBody/) |
+| [NeuralShaders](https://github.com/DragonLord1998/NeuralShaders) | How a character looks: skin, eyes, lips, nails, hair, sweat and wetness | [open](https://dragonlord1998.github.io/NeuralShaders/) |
+| **NeuralMotion** (you are here) | Turns text into animations that are cleaned, looped and ready to blend | [open](https://dragonlord1998.github.io/NeuralMotion/) |
+| [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) | Cuts, sews and simulates clothes: fabrics, zips, buttons, belts, straps, elastic | [open](https://dragonlord1998.github.io/NeuralCloth/) |
+| [NeuralHome](https://github.com/DragonLord1998/NeuralHome) | A furnished flat where a character can use everything | [open](https://dragonlord1998.github.io/NeuralHome/) |
+| [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) | Puts all parts together in one app | [open](https://dragonlord1998.github.io/NeuralStudio/) |
 
 ## Characters
 

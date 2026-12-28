@@ -2,6 +2,7 @@
 
 library, get        ready movements, made by rules
 wishes              which movement a home asks for, and which file does it; with library all that a page needs, with NumPy alone
+fit                 a ready movement for another body, seat or tap, in small pieces; also in a page, with NumPy alone
 homes               movements to measure for a whole home
 clean, report       feet that stand, limbs out of body and floor, joints in their range; and the numbers that show it
 faults              whether a movement is good enough on a body, and if not, why

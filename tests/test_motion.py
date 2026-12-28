@@ -770,7 +770,7 @@ def test_list_for_the_browser():
     root = Path(__file__).resolve().parents[1]
     d = json.loads((root / "browser.json").read_text(encoding="utf-8"))
     for name, p in d["python"].items():
-        listed = [f"{p['at']}/{f}" for f in p["files"]] + d["files"]["making"]
+        listed = [f"{p['at']}/{f}" for f in p["files"]] + d["files"]["making"] + [f for f in d["files"]["fitting"] if f.endswith(".py")]
         there = {f"{p['at']}/{f.name}" for f in (root / p["at"]).glob("*.py")} - {f"{p['at']}/__main__.py"}
         assert there == set(listed) and len(there) == len(listed), f"{name}: {there ^ set(listed)}"
     for f in (*d.get("modules", {}).values(), *(f for v in d.get("files", {}).values() for f in v)):
@@ -809,6 +809,96 @@ def test_as_in_a_page():
     says = subprocess.run([sys.executable, "-c", PAGE, str(page), str(root / "motions")], capture_output=True, text=True)
     print("      " + says.stdout.strip())
     assert says.returncode == 0, says.stderr
+
+
+# ---- fitting in a page ----
+WISHES = (
+    dict(clip="sofa_sit", seat=[0.0, 0.43, -0.64]),
+    dict(clip="chair_sit", seat=[0.0, 0.52, -0.5]),
+    dict(clip="desk_type", seat=[0.0, 0.46, -0.42], touch=[0.0, 0.76, 0.0]),
+    dict(clip="sleep_side", seat=[-0.44, 0.52, -0.68], head="right"),
+    dict(clip="lamp_touch", touch=[0.12, 1.1, 0.5]),
+    dict(clip="drawer_open", touch=[-0.12, 0.7, 0.44]),
+    dict(clip="coat_look", touch=[0.0, 1.55, 0.45]),
+    dict(clip="tub_step", reverse=True),
+)
+
+
+def test_fit():
+    """a ready movement for another body, another seat and another lamp is good by the same measures as one that was made for them"""
+    from neuralmotion.fit import fit
+
+    alex = Body(figure.load("alex"))
+    for wish in WISHES:
+        ready, t = nm.get(wish["clip"]), time.perf_counter()
+        m = fit(ready, alex.c, wish)
+        t = time.perf_counter() - t
+        before = nm.faults(wishes.right_way(ready, wish), alex, {k: v for k, v in wish.items() if k in ("seat", "touch")})
+        found = nm.faults(m, alex)
+        print(f"      {wish['clip']}, {t:.1f} s: {nm.check.words(found) or 'good'}. The ready one: {nm.check.words(before) or 'good'}")
+        assert not found and not m.about.get("misses"), (wish, found, m.about.get("misses"))
+        assert "seat" not in wish or m.about["seat"] == wish["seat"]
+        assert "touch" not in wish or np.allclose(m.about["touch"][0]["at"][1], wish["touch"][1])
+
+
+def test_fitter_never_stops_the_world():
+    """in small pieces, while somebody is on the way; the second time it is there at once, also in the next page that kept the results"""
+    from neuralmotion.fit import Fitter
+    from neuralmotion.holds import holds
+
+    alex, later, kept = figure.load("alex"), object(), {}
+    known = nm.library()
+    ready = lambda name: Motion.load(known[name]) if name in known else None
+    f = Fitter(alex, ready, holds(), later, {"shower_face": "face_wash"}, kept)
+    wishes = [*WISHES, dict(clip="shower_face")]
+    assert all(f.load(w) is later for w in wishes) and f.load(dict(clip="fly")) is None
+    rounds = 0
+    while f.work(0.002):
+        rounds += 1
+    print(f"      {len(wishes)} wishes in {rounds} rounds, the longest piece {1000 * f.slowest:.1f} ms; a key: {next(iter(kept))}")
+    assert all(isinstance(f.load(w), Motion) for w in wishes) and rounds > 100
+    assert len(kept) == len(wishes) and Fitter(alex, ready, holds(), later, kept=kept).load(WISHES[0]) is f.load(WISHES[0])
+
+
+FITTING = """
+import sys
+from pathlib import Path
+sys.modules["scipy.ndimage"] = None  # now importing it fails, as there
+sys.path.insert(0, sys.argv[1])
+import json
+import nce
+from nce import Motion
+from neuralmotion.fit import fit
+folder = Path(sys.argv[2])
+notes = json.loads((folder / "holds.json").read_text(encoding="utf-8"))
+motion = fit(Motion.load(folder / "sofa_sit.motion.json"), nce.load(sys.argv[3]), dict(seat=[0, 0.5, -0.6]), notes)
+assert motion.about["seat"] == [0, 0.5, -0.6] and not motion.about.get("misses"), motion.about
+more = sorted(m for m in sys.modules if m.startswith("neuralmotion."))
+assert more == ["neuralmotion.fit", "neuralmotion.library", "neuralmotion.plain", "neuralmotion.wishes"], more
+print("fitted with", ", ".join(more))
+"""
+
+
+def test_fit_as_in_a_page():
+    """with the files that browser.json names for it, and without scipy.ndimage"""
+    root, page = Path(__file__).resolve().parents[1], FOLDER / "fitting"
+    d = json.loads((root / "browser.json").read_text(encoding="utf-8"))
+    (page / "neuralmotion").mkdir(parents=True)
+    for f in [f"neuralmotion/{f}" for f in d["python"]["neuralmotion"]["files"]] + [f for f in d["files"]["fitting"] if f.endswith(".py")]:
+        (page / f).write_bytes((root / f).read_bytes())
+    says = subprocess.run([sys.executable, "-c", FITTING, str(page), str(root / "motions"), figure.example("sam")], capture_output=True, text=True)
+    print("      " + says.stdout.strip())
+    assert says.returncode == 0, says.stderr
+
+
+def test_holds():
+    """motions/holds.json says what the rules do now. If not: python -m neuralmotion index"""
+    from neuralmotion import holds
+
+    kept, now = holds.holds(), json.loads(json.dumps(holds.find()))
+    assert set(kept["holds"]) == set(nm.library())
+    old = [n for n, v in now["holds"].items() if v != kept["holds"][n]]
+    assert not old and kept["made_for"] == now["made_for"], f"motions/holds.json is old, {old}: python -m neuralmotion index"
 
 
 def test_index():

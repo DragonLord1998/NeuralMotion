@@ -92,6 +92,28 @@ The first line makes every movement that the things of a [NeuralHome](https://gi
 
 The second line writes `moves/index.json`: the ready movements and what was made for whom. `wishes.py` reads it, with NumPy alone, so also in a page: `load(wish, index, "alex", fetch, later)` gives the movement for a wish of NeuralHome, the right way round (`later` while `fetch` is still at it), and `choices(index, uses)` the list of everything that can be played. `python -m neuralmotion key alex.glb` prints a word that changes as soon as such movements would come out differently, for whoever keeps them.
 
+### Fitted while somebody is on the way
+
+`fit.py` does the same in the page itself, for a character and a home that nobody has measured before. It does not make the movement from its rule, it takes the ready one and changes it: the hips come down on this seat, the hand goes to this tap, the feet stay where they stood, the arms stay out of this body.
+
+```python
+from neuralmotion.fit import Fitter
+
+fitter = Fitter(character, ready, notes, later, like, kept)  # ready(name): a ready movement; notes: the content of motions/holds.json
+fitter.load({"clip": "sofa_sit", "seat": [0, 0.43, -0.64]})   # a Motion, or `later`, or None
+fitter.work(0.005)                                            # in every moment of the page: goes on for so many seconds
+```
+
+It needs NumPy and `nce`, no SciPy: the files under `fitting` in `browser.json`, besides those under `python`. All work is cut into pieces, so the page goes on meanwhile. Outside a page `fit(motion, character, wish)` does it at once.
+
+It judges its own result by the measures of `faults`, on fewer points of the skin. `about["misses"]` says what is not good, and it is empty if all is well. If the ready movement is less bad on this body, it is given instead. A wish that cannot be reached from the usual standing place is fitted from another one, and `about["seat"]` or `about["touch"]` says where the thing has to be then.
+
+`kept` is a dictionary that may outlive the page. Its keys are made of the version of `fit.py`, the skin and the joints of the character, the ready movement with its notes, and the places in the wish. So the same chair in another home is found again, and a chair that was moved is not. `motions/holds.json` says what a movement does not say by itself: which hand is at a thing, on the lap or at the head, and when. It also holds the measures of Sam, for whom the ready movements were made.
+
+The two plans of NeuralHome ask for 154 different movements that have a ready one. Fitted and then measured with `faults`, all 154 are good for Sam and 151 for Alex. Not good for Alex: `bed_fold` (an arm 24 mm in the body), `bath_lie` (a jolt of 5.3 g), which both say so in `about["misses"]`, and `exercise_lunge` (a sole 9 mm above the floor, 1 mm too much), which does not. Two say that something is wrong though `faults` finds nothing.
+
+In Pyodide, on the laptop named below, one movement takes 0.3 to 2.7 s of work and the longest piece is 3.4 ms. Before the first one the body is measured once: 41 ms, the longest piece 4.1 ms.
+
 ## Measured
 
 On a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. `python tests/test_motion.py` prints the first table.
@@ -129,6 +151,7 @@ Ready movements made for other bodies (`python tests/bodies.py`), the worst of 1
 - `make` and `read`, the way from a sentence to a file, need somebody with ARDY installed to try them.
 - Lying down: the repair knows the floor, but not a bed or a sofa. Raw movements that end on one still slide and bend too far there. The ready ones know how high the seat is.
 - Where limbs lie against the body (washing, brushing hair, hugging) they go up to 2 cm into the skin in some pictures.
+- The ready movements were made for Sam. Played on Alex as they are, the upper arms go into the side of the chest in some of them, also in `walk` and `squat`, and `faults` says so. `fit` takes them out, but then the arms stand out farther and the walk looks different, so nothing does it by itself for movements without a seat or a thing.
 - When Alex gets up from lying on the sofa (`sofa_lie`), a heel is 9 mm above the floor for a moment. `faults` says so.
 - Handles and shelves are where an adult of about 1.66 m reaches them. Somebody much shorter leans far forwards instead of taking a step: give `touch=` a nearer place.
 - The repair looks at arms, legs, trunk and floor. It knows nothing of tables, or of clothes that are not part of the skin (`room=` leaves more space).
@@ -150,7 +173,7 @@ Seven repos that fit together. Each one is meant to work alone, and all of them 
 
 ## Characters
 
-The examples and tests use two characters of [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine): Sam, made from data of MakeHuman (CC0 1.0), and Alex (CC BY 4.0, by DragonLord1998; the head is based on GNM by Google, Apache License 2.0). No character data belongs in this repo.
+The examples and tests use two characters of [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine): Sam, made from data of MakeHuman (CC0 1.0), and Alex (CC BY 4.0, by DragonLord1998; the head is based on GNM by Google, Apache License 2.0). No character is in this repo. Only the measures of Sam's body (joints, and how thick it is round every bone) are, in `motions/holds.json`; like Sam they are CC0 1.0.
 
 ## Builds on
 

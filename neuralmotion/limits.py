@@ -6,39 +6,8 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from .body import SIDES, Body
+from .plain import RANGE, D, table
 from .turns import back, quats, soft, turned, vectors
-
-X, Y, Z = np.eye(3)
-D = np.pi / 180
-HIP = np.zeros(3)  # taken apart in the order of the anatomy books: forwards, sideways, round itself
-
-# role: the axis of the bone, then for x, y, z the lowest and the highest angle in degrees. On the axis of the bone it is the turn round
-# itself, on the others the swing. For the left side; the right one is its mirror picture. x: forwards, y: to the left, z: to the right
-RANGE = {
-    "spine": (Y, (-30, 50), (-25, 25), (-25, 25)),
-    "chest": (Y, (-30, 55), (-40, 40), (-30, 30)),
-    "neck": (Y, (-35, 45), (-45, 45), (-30, 30)),
-    "head": (Y, (-40, 45), (-60, 60), (-35, 35)),
-    "collar": (X, (-20, 20), (-35, 25), (-20, 45)),
-    "upper_arm": (X, (-110, 110), (-140, 65), (-125, 100)),
-    "forearm": (X, (-100, 100), (-155, 4), (-12, 12)),
-    "hand": (X, (-60, 60), (-30, 40), (-85, 75)),
-    "thigh": (HIP, (-140, 35), (-50, 65), (-35, 65)),
-    "shin": (-Y, (-4, 158), (-25, 25), (-10, 10)),
-    "foot": (-Y, (-35, 60), (-35, 35), (-25, 25)),
-    "toes": (Z, (-70, 45), (-15, 15), (-15, 15)),
-}
-
-
-def table(role):
-    """the bone's axis and its range in radians, for either side"""
-    side = role[-1] if role[-2:] in ("_l", "_r") else ""
-    axis, *lims = RANGE[role[:-2] if side else role]
-    low, high = (np.array(v, float) * D for v in zip(*lims))
-    if side == "r":  # seen in a mirror, turns round y and z go the other way
-        axis = axis * [-1, 1, 1]
-        low, high = np.array([low[0], -high[1], -high[2]]), np.array([high[0], -low[1], -low[2]])
-    return axis, low, high
 
 
 def apart(own, axis):

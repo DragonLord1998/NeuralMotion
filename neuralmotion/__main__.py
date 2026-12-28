@@ -126,7 +126,9 @@ def do_index(args):
 
         made = write(args.made)["made"]
         return print(f"wrote {Path(args.made) / 'index.json'}: " + (", ".join(f"{k} {len(v)}" for k, v in made.items()) or "none are made yet"))
-    print(f"wrote {write_index()}")
+    from .holds import write as write_holds
+
+    print(f"wrote {write_index()} and {write_holds()}")
 
 
 def do_home(args):
@@ -223,7 +225,7 @@ def main(words=None):
     q = add(
         "index",
         do_index,
-        "write motions/index.json anew, the list of the ready movements for a page; needed after every change of motions/",
+        "write motions/index.json and holds.json anew, what a page has to know of the ready movements; needed after every change of motions/",
     )
     q.add_argument("--made", metavar="FOLDER", help="instead: index.json of a folder with movements made by `home`, a folder for each character")
     q = every.add_parser("home", help="make every movement that a home of NeuralHome asks for, to measure for a character")

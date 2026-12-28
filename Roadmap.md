@@ -14,11 +14,12 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Eight more movements with bedding and clothes, among them shaking the pillow and looking at a coat
 - [x] Hands that hold something before the body keep 15 cm off the trunk, at the height of the belly
 - [x] `faults` sees when the bone of an upper arm goes into the side of a full chest
+- [x] A ready movement fitted to another body, seat or tap while a page runs, in pieces of some milliseconds and with NumPy alone (`fit.py`)
 
 ## In progress
 
-- [ ] Alex's upper arm goes into the side of the chest in ready movements, which were made for Sam (walking, squatting, sitting down): measured, to be mended when it is known how much the soft tissue gives way
-- [ ] Ready movements fitted to any body and any place while the page runs, with NumPy alone (works, being tested)
+- [ ] Alex's upper arm goes into the side of the chest in ready movements, which were made for Sam (walking, squatting, sitting down): measured; how far the arms may stand out in the walk is being decided
+- [ ] The studio fits movements while somebody is on the way, instead of taking files made beforehand (the part here is done, the studio does not call it yet)
 - [ ] New movements for the dining chairs, which get more room
 
 ## Next

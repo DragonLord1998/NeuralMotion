@@ -6,11 +6,10 @@ from scipy.interpolate import RegularGridInterpolator
 from scipy.sparse import csr_matrix
 from scipy.spatial import ConvexHull
 
+from .plain import SIDES, WAY
 from .turns import back, matrices, quats, turned, unit
 
-SIDES = ("l", "r")
 ARM, LEG = ("upper_arm", "forearm", "hand"), ("thigh", "shin", "foot")
-WAY = {"l": 1.0, "r": -1.0}  # the left side of a character is at +x
 
 
 class Body:

@@ -463,6 +463,36 @@ def test_soft_things():
         print(f"      {who}: " + "; ".join(words))
 
 
+def test_hands_keep_off_the_trunk():
+    """what is held before the body is held at the height of the belly, and the hands stay 15 cm away from the trunk"""
+    for who, body in (("Sam", SAM), ("Alex", Body(figure.load("alex")))):
+        words = []
+        for name in "pillow_shake coat_look clothes_fold jacket_on".split():
+            m = nm.get(name) if body is SAM else nm.make(name, body, fps=30)
+            R, hips = body.open(m)
+            P, roles = body.places(R, hips), body.roles
+            low, up = P[:, [roles["thigh_l"], roles["thigh_r"]]].mean(1), P[:, roles["neck"]]
+            near, highs = [], []
+            for s in "lr":
+                palm = P[:, roles[f"hand_{s}"]] + R[:, roles[f"hand_{s}"]] @ body.palm(s)
+                d = np.einsum("nba,nb->na", R[:, roles["chest"]], palm - low)
+                if "before" in m.about:
+                    a, b = m.parts["loop"]
+                    on = (np.arange(len(R)) >= a) & (np.arange(len(R)) <= b)
+                else:  # here one arm after the other goes back beside the body; and at 1.0 and 6.2 s the hands come from hanging, and go
+                    t = np.arange(len(R)) / m.fps
+                    on = (np.abs(d[:, 0]) < 0.24 * body.stands) & (d[:, 2] > 0.33 * body.stands) & (t > 1.0) & (t < 6.2)
+                near.append(nm.check.from_the_trunk(body, R[on], P[on], (s,)))
+                if m.about.get("touch"):  # a thing is as high as its place when it is taken, and while it is brought from there
+                    on &= (np.arange(len(R)) > a + 0.25 * (b - a)) & (np.arange(len(R)) < b - 0.25 * (b - a))
+                # 0 at the joints of the hips, 1 at the neck
+                highs.append(((palm - low)[:, 1] / (up - low)[:, 1])[on])
+            highs = np.concatenate(highs)
+            words.append(f"{name}: {100 * min(near):.0f} cm, from {highs.min():.2f} to {highs.max():.2f} of the way from hips to neck")
+            assert min(near) >= 0.15 and highs.min() > 0.12 and highs.max() < 0.55, (who, name, near, highs.min(), highs.max())
+        print(f"      {who}: " + "; ".join(words))
+
+
 def test_hands_lie_on_surfaces():
     """no hand goes into the table, the worktop or the window that it works on"""
     nm.rules.every()

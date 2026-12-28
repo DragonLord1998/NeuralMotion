@@ -284,6 +284,12 @@ class Body:
         z = self.chart(np.stack((np.clip(x, -0.15, 0.15), np.clip(high, -0.1, 0.9)), -1)).reshape(x.shape)
         return np.stack((x, self.trunk(high), z + room), -1) - self.at(role)
 
+    def before(self, room=0.15):
+        """where somebody who stands holds a thing with both hands: at the height of the belly, and so far ahead that the hands, of which the thumb
+        comes 9 cm nearer than the palm, keep `room` from the whole front of the trunk"""
+        ahead = self.front("hips", 0.0, np.linspace(0, 0.9, 19), 0.0)[:, 2].max() + self.at("hips")[2]
+        return np.array([0, float(self.trunk(0.33)) - self.tall + self.stands, ahead + room + 0.09])
+
     def arm(self, s):
         return self.long(f"upper_arm_{s}", f"forearm_{s}") + self.long(f"forearm_{s}", f"hand_{s}")
 

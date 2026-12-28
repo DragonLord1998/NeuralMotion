@@ -14,8 +14,8 @@ from scipy.spatial import cKDTree
 from .body import SIDES, Body
 
 # metres, degrees, g
-LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, sole=0.008, floor=0.01, joint=15.0, jolt=4.0, face=0.10)
-LEAST = ("face",)  # here less is worse
+LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, sole=0.008, floor=0.01, joint=15.0, jolt=4.0, face=0.10, trunk=0.15)
+LEAST = ("face", "trunk")  # here less is worse
 PASSING = 0.5  # of that distance are enough for a moment
 WORDS = dict(
     hand="a hand is {} beside its place",
@@ -28,6 +28,7 @@ WORDS = dict(
     joint="a joint goes {} beyond its range",
     jolt="the hardest jolt is {}",
     face="a hand or a forearm is {} from the face",
+    trunk="a hand that holds something is {} from the trunk",
 )
 QUICK = 12.0  # g, for walking and jumping, where feet strike the floor
 
@@ -74,6 +75,9 @@ def faults(motion, character, wish=None, **limits):
     much["face"] = lasts
     if lasts >= most["face"]:  # a hand on its way up to a shelf may pass a little nearer
         much["face"], most["face"] = float(near.min()), PASSING * most["face"]
+    if about.get("before") and "loop" in motion.parts:  # there both hands hold something before the body
+        a, b = motion.parts["loop"]
+        much["trunk"] = from_the_trunk(body, R[a : b + 1], P[a : b + 1])
     much = {k: round(v, 1 if k in ("joint", "jolt") else 3) for k, v in much.items()}
     return {k: (v, most[k]) for k, v in much.items() if (v < most[k] if k in LEAST else v > most[k])}
 
@@ -93,6 +97,16 @@ def from_the_face(motion, body, R, P):
         return np.full(1, 9.0)
     skin = body.skin("face", R[k], P[k])
     return np.min([[cKDTree(y).query(x)[0].min() for x, y in zip(body.skin(a, R[k], P[k]), skin)] for a in arms], 0)
+
+
+def from_the_trunk(body, R, P, sides=SIDES):
+    """how near the hands come to hips, belly and chest"""
+    if "trunk" not in body.parts:
+        body.part("trunk", body.on("hips", "spine", "chest"), 2500)
+        for s in SIDES:
+            body.part(f"hand_{s}", body.on(f"hand_{s}", below=True), 200)
+    trunk = [cKDTree(x) for x in body.skin("trunk", R[::3], P[::3])]
+    return float(min(t.query(x)[0].min() for s in sides for t, x in zip(trunk, body.skin(f"hand_{s}", R[::3], P[::3]))))
 
 
 def places(about):

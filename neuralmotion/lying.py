@@ -167,8 +167,9 @@ def _(p, w, spot, down):
     line = once(p, (0, 1), (0.42, -1), (0.52, 1), (0.94, -1))
     for s in SIDES:
         a = p.arms[s]
-        hold(p, s, a.goal.copy(), [WAY[s] * -0.35, 0.95, 0.1], [WAY[s] * 0.65, 0, -0.9], w, 0.4)
-        a.near = [("chest", p.body.front("chest", WAY[s] * 0.10, 0.45, 0.19), w)]
+        hold(p, s, a.goal.copy(), [WAY[s] * -0.35, 0.95, 0.1], [WAY[s] * 0.45, 0.35, 0.9], w, 0.3)
+        a.near = [("chest", p.body.front("chest", WAY[s] * 0.0895, 0.45, 0.19), w)]
+        a.firm = True
         a.elbow = np.array([0.55, -0.85, 0.1]) * w[:, None]
     p.head[:, 0] += 0.46 * w
     p.head[:, 1] += 0.05 * w * line

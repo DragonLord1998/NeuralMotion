@@ -6,7 +6,7 @@ All of them have three parts: "in" ends when the person sits, "loop" goes round 
 import numpy as np
 
 from .body import SIDES, WAY
-from .grips import PEN, drinks, palm_for
+from .grips import NECK, PEN, drinks, held_along, palm_for
 from .puppet import RELAXED, Puppet
 from .rules import hang, rule
 from .turns import ramp, soft
@@ -391,8 +391,17 @@ def _(p, w, spot, touch):
 @act("strum")
 def _(p, w, spot, touch):
     beat = np.sin(2 * np.pi * 8 * turn_of(p))
-    hold(p, "l", spot + np.array([0.30, 0.40, 0.24]) * p.size, [-0.6, 0.6, 0.2], [0.5, 0.2, 0.85], w, 0.55 + 0.05 * p.wave(4))
-    at = spot + np.stack((-0.05 + 0.01 * beat, 0.28 + 0.045 * beat, 0.26 + 0 * beat), 1) * p.size
+    b = p.parts["loop"][1]
+    along = np.outer(ramp((p.t - b) / 0.9), [0, 0.03, 0.34])  # who leans forwards to stand up takes it along
+    middle = spot + (np.array([-0.05, 0.28, 0.27]) + along) * p.size
+    at = middle + np.stack((0.01 * beat, 0.045 * beat, 0 * beat), 1) * p.size
+    # the neck goes up to the left, between the thumb behind it and the fingers, which come from below and lie on the strings
+    neck, front = np.array([0.82, 0.54, -0.20]), np.array([0.15, 0.12, 1.0])
+    way, up = held_along("l", *NECK[1:], neck, front)
+    hold(p, "l", palm_for(p.body, "l", middle - [0, 0, 0.03] + 0.30 * neck, NECK[0], way, up), way, up, w, 0.55 + 0.05 * p.wave(4))
+    a, lift = p.arms["l"], ramp(np.minimum(w * 1.6, 1))[:, None]  # hanging, the hand points the opposite way: it comes round by way of ahead
+    a.way, a.up = np.array([-0.2, 0.0, 1.0]) * (1 - lift) + way * lift, np.array([0.6, 0.8, 0.0]) * (1 - lift) + up * lift
+    a.elbow = np.array([0.25, -0.8, -0.2]) * w[:, None]
     hold(p, "r", at, [0.85, -0.25, 0.2], [0.1, 0.2, 1], w, 0.45)
     p.arms["r"].elbow = np.array([0.8, -0.5, 0.0]) * w[:, None]
     p.head[:, 0] += w * (0.12 + 0.03 * np.sin(2 * np.pi * 4 * turn_of(p)))

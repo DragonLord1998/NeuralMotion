@@ -375,7 +375,7 @@ def test_at_the_lips():
 def test_things_lie_in_the_hand():
     """with the grips of NeuralHome the pen writes on the desk, the blade stays on the board, and one stick runs through both hands"""
     words = []
-    for name in "desk_write desk_study board_chop broom_sweep mop_floor carry".split():
+    for name in "desk_write desk_study board_chop broom_sweep mop_floor carry ukulele_play".split():
         m = Motion.load(nm.library()[name])
         R, hips = SAM.open(m)
         a, b = m.parts["loop"]
@@ -393,6 +393,10 @@ def test_things_lie_in_the_hand():
             wide = 1000 * np.linalg.norm(put("l", grips.OPEN) - put("r", grips.OPEN), axis=1)
             words.append(f"{name}: hands {wide.min():.0f} to {wide.max():.0f} mm apart")
             assert abs(wide - 300).max() < 10, wide
+        elif name == "ukulele_play":
+            neck, front = put("l", None) @ np.array(grips.NECK[1]), put("l", None) @ np.array(grips.NECK[2])
+            words.append(f"{name}: the strings look ahead by {front[:, 2].min():.2f}, the neck goes up by {neck[:, 1].min():.2f}")
+            assert front[:, 2].min() > 0.8 and neck[:, 1].min() > 0.4 and neck[:, 0].min() > 0.7  # so the thumb is behind the neck
         else:
             top, low = put("l", grips.END[0]), put("r", grips.STICK[0])
             way = (top - low) / np.linalg.norm(top - low, axis=1, keepdims=True)
@@ -402,6 +406,24 @@ def test_things_lie_in_the_hand():
             words.append(f"{name}: lower hand {off.max():.0f} mm beside the stick, which ends {1000 * abs(end).max():.0f} mm from the floor")
             assert off.max() < 40 and abs(end).max() < 0.03, (name, off.max(), end)
     print("      " + "; ".join(words))
+
+
+def test_book_in_bed():
+    """the palms are under the book, as far apart as it is wide, and look to the eyes, also over a full chest"""
+    for who, body in (("Sam", SAM), ("Alex", Body(figure.load("alex")))):
+        m = nm.get("bed_read") if body is SAM else nm.make("bed_read", body, fps=30)
+        R, hips = body.open(m)
+        a, b = m.parts["loop"]
+        R, P = R[a:b], body.places(R, hips)[a:b]
+        palms = {s: P[:, body.roles[f"hand_{s}"]] + R[:, body.roles[f"hand_{s}"]] @ body.palm(s) for s in "lr"}
+        wide = 1000 * np.linalg.norm(palms["l"] - palms["r"], axis=1)
+        eyes = P[:, body.roles["head"]] + R[:, body.roles["head"]] @ (body.mouth() + [0, 0.063, -0.035])
+        look = min(
+            ((eyes - palms[s]) / np.linalg.norm(eyes - palms[s], axis=1, keepdims=True) * -R[:, body.roles[f"hand_{s}"], :, 1]).sum(1).min()
+            for s in "lr"
+        )
+        print(f"      {who}: palms {wide.min():.0f} to {wide.max():.0f} mm apart, they look to the eyes by {look:.2f}")
+        assert abs(wide - 179).max() < 10 and look > 0.8 and "hand_l" not in m.about.get("misses", {})
 
 
 def test_hands_lie_on_surfaces():

@@ -46,6 +46,7 @@ class Arm:
         self.grip = np.full(n, RELAXED)
         self.goal, self.on = np.zeros((n, 3)), np.zeros(n)  # a place in the room for the palm, and how much it counts
         self.near = []  # the same, but on the body itself: (role, place as this bone sees it, how much)
+        self.firm = False  # it holds something before the body: then the hand stays there, as at a place in the room, when the arm gives way
         self.beside = np.zeros(3)  # and so far from there, as the room sees it: what is held is between the hand and the body
         self.way, self.up, self.held = np.tile(Z, (n, 1)), np.tile(UP, (n, 1)), np.zeros(n)  # where the fingers and the back of the hand point
         self.face = None  # (a place, the way out): a surface that the hand lies or works on, so its skin does not go into it
@@ -333,17 +334,23 @@ class Puppet:
         top = R[:, a] @ Z
         return P[:, a] + d * 0.70 + top * (b.thick + 0.022), unit(d), top
 
-    def arm(self, s, R, P, C):
-        b, g, c, way = self.body, self.arms[s], self.body.roles, WAY[s]
-        n, L, side = self.n, b.arm(s), np.array([way, 1, 1])
-        j = [c[f"{r}_{s}"] for r in ARM]
+    def aim(self, s, R, P):
+        """where the palm has to be in the room, and how much that counts"""
+        g = self.arms[s]
         goal, on = g.goal, g.on
-        up, along, held = g.up, g.way, g.held
         for role, off, much in g.near:
-            q = c[role]
-            at = P[:, q] + np.einsum("nab,nb->na", R[:, q], np.broadcast_to(np.asarray(off, float), (n, 3))) + g.beside
+            q = self.body.roles[role]
+            at = P[:, q] + np.einsum("nab,nb->na", R[:, q], np.broadcast_to(np.asarray(off, float), (self.n, 3))) + g.beside
             f = (much / np.maximum(np.maximum(on, much), 1e-9))[:, None]
             goal, on = goal * (1 - f) + at * f, np.maximum(on, much)
+        return goal, on
+
+    def arm(self, s, R, P, C):
+        b, g, c, way = self.body, self.arms[s], self.body.roles, WAY[s]
+        L, side = b.arm(s), np.array([way, 1, 1])
+        j = [c[f"{r}_{s}"] for r in ARM]
+        goal, on = self.aim(s, R, P)
+        up, along, held = g.up, g.way, g.held
         if g.lap.any():
             at, d, top = self.thigh_top(s, R, P)
             f = (g.lap / np.maximum(on + g.lap, 1e-9))[:, None]
@@ -451,7 +458,7 @@ class Puppet:
         for s, w in keep.items():
             on, h = (w > 0.98) & (self.arms[s].lap < 0.01), b.roles[f"hand_{s}"]
             if on.any():
-                out[f"hand_{s}"] = np.linalg.norm(P[:, h] + R[:, h] @ b.palm(s) - self.arms[s].goal, axis=1)[on].max()
+                out[f"hand_{s}"] = np.linalg.norm(P[:, h] + R[:, h] @ b.palm(s) - self.aim(s, R, P)[0], axis=1)[on].max()
         out = {k: v for k, v in out.items() if v > 0.01}
         out.update({f"arm_{s}": d.max() for s in SIDES if (d := depths(b, R, hips, f"arm_{s}", "core")).max() > 0.005})
         return {k: round(float(v), 3) for k, v in out.items()}
@@ -473,7 +480,10 @@ class Puppet:
         if clear:
             from .apart import part_ways
 
-            keep = {s: g.on * (1 - max((m for *_, m in g.near), key=np.max, default=0 * g.on)) for s, g in self.arms.items()}
+            keep = {
+                s: self.aim(s, R, self.body.places(R, hips))[1] if g.firm else g.on * (1 - max((m for *_, m in g.near), key=np.max, default=0 * g.on))
+                for s, g in self.arms.items()
+            }
             near = {s: ramp(2 * w - 1) for s, w in keep.items()}  # on its way there a hand is still free
             R, hips = part_ways(b, R, hips, self.loop, legs=False, tie=tie, keep=near)
             if misses := self.misses(R, hips, keep):

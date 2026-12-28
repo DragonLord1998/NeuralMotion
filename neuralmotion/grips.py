@@ -18,6 +18,8 @@ OPEN = [0.075, 0.026, 0]  # what lies on the open palm
 BRISTLES = [0.137, 0.077, -0.005], [0.288, 0.895, 0.341], [-0.531, -0.148, 0.834]  # of a toothbrush, where they look, and its handle goes
 CUP = [0.083, 0.060, -0.007], [-0.886, 0.465, -0.043]  # its handle, and where the front of the cup is, a quarter turn from the handle
 APPLE = [0.082, 0.052, 0.007]  # its middle
+# the strings of a ukulele, where its neck goes on, and where they look: it lies on the palm across the fingers, the thumb behind it
+NECK = [0.085, 0.034, 0], [0, 0, 1], [0.87, -0.50, 0]
 
 
 def axes(s, way, up):

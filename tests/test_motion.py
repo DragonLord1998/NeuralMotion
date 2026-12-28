@@ -297,8 +297,8 @@ def held(body, m, name, **options):
     """{side: how far the palm is from where the rule wants it, in mm, at the pictures at which it does something to a thing of the room}"""
     f, _, usual = nm.rules.MADE[name]
     p, out = f(body, round(m.fps), **{**usual, **options}), {}
-    if any((a.on * (a.goal[:, 1] < 0.3)).any() for a in p.arms.values()):
-        p.solve()  # a hand on the floor lies on its skin, however thick that is; only then its goal is known
+    if any(a.face or (a.on * (a.goal[:, 1] < 0.3)).any() for a in p.arms.values()):
+        p.solve()  # a hand on the floor or on a table lies on its skin, however thick that is; only then its goal is known
     R, hips = body.open(m)
     P = body.places(R, hips)
     for s, a in p.arms.items():
@@ -367,6 +367,60 @@ def test_at_the_lips():
             words.append(f"{who}, {name}: {near:.0f} mm, for {there:.1f} s")
             assert abs(near) < 8 and there > 0.5, (who, name, near, there)
     print("      " + "; ".join(words))
+
+
+def test_things_lie_in_the_hand():
+    """with the grips of NeuralHome the pen writes on the desk, the blade stays on the board, and one stick runs through both hands"""
+    words = []
+    for name in "desk_write desk_study board_chop broom_sweep mop_floor carry".split():
+        m = Motion.load(nm.library()[name])
+        R, hips = SAM.open(m)
+        a, b = m.parts["loop"]
+        R, P = R[a:b], SAM.places(R, hips)[a:b]
+        put = lambda s, place: in_the_hand(SAM, R, P, s, place)
+        if name.startswith("desk"):
+            over = 1000 * (put("r", grips.PEN)[:, 1] - m.about["touch"][0]["at"][1])
+            words.append(f"{name}: the pen {over.min():.0f} to {over.max():.0f} mm over the desk")
+            assert over.min() > -3 and np.median(over) < 5 and over.max() < 25, (name, over.min(), over.max())
+        elif name == "board_chop":
+            over = 1000 * (np.min([put("r", x)[:, 1] for x in grips.KNIFE], 0) - m.about["touch"][0]["at"][1])
+            words.append(f"{name}: the blade {over.min():.0f} to {over.max():.0f} mm over the board")
+            assert over.min() > -3 and over.max() < 20, (over.min(), over.max())
+        elif name == "carry":
+            wide = 1000 * np.linalg.norm(put("l", grips.OPEN) - put("r", grips.OPEN), axis=1)
+            words.append(f"{name}: hands {wide.min():.0f} to {wide.max():.0f} mm apart")
+            assert abs(wide - 300).max() < 10, wide
+        else:
+            top, low = put("l", grips.END[0]), put("r", grips.STICK[0])
+            way = (top - low) / np.linalg.norm(top - low, axis=1, keepdims=True)
+            stick = put("l", None) @ np.array(grips.END[1])
+            off = 1000 * np.linalg.norm(np.cross(low - top, stick / np.linalg.norm(stick, axis=1, keepdims=True)), axis=1)
+            end = top[:, 1] - way[:, 1] * 1.405
+            words.append(f"{name}: lower hand {off.max():.0f} mm beside the stick, which ends {1000 * abs(end).max():.0f} mm from the floor")
+            assert off.max() < 40 and abs(end).max() < 0.03, (name, off.max(), end)
+    print("      " + "; ".join(words))
+
+
+def test_hands_lie_on_surfaces():
+    """no hand goes into the table, the worktop or the window that it works on"""
+    nm.rules.every()
+    worst = []
+    for name, path in nm.library().items():
+        f, _, usual = nm.rules.MADE[name]
+        faces = {s: a.face for s, a in f(SAM, 10, **usual).arms.items() if a.face}
+        if faces:
+            m = Motion.load(path)
+            R, hips = SAM.open(m)
+            a, b = m.parts.get("loop", (0, len(R)))
+            for t in m.about["touch"]:
+                if t["hand"] in faces:
+                    at, out = (np.asarray(v, float) for v in faces[t["hand"]])
+                    k = slice(max(a, round(t["start"] * m.fps)), min(b, round(t["end"] * m.fps)), 3)
+                    SAM.part(f"palm_{t['hand']}", SAM.on(f"hand_{t['hand']}", below=True), 160)
+                    deep = ((SAM.skin(f"palm_{t['hand']}", R[k], SAM.places(R[k], hips[k])) - at) @ out).min()
+                    worst.append((round(1000 * float(deep), 1), name))
+    print(f"      {len(worst)} hands on {len({n for _, n in worst})} surfaces; the lowest points, in mm: {sorted(worst)[:4]}")
+    assert min(worst)[0] > -6, sorted(worst)[:5]
 
 
 def test_hands_reach_other_places():

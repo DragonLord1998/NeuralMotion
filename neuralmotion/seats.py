@@ -6,7 +6,7 @@ All of them have three parts: "in" ends when the person sits, "loop" goes round 
 import numpy as np
 
 from .body import SIDES, WAY
-from .grips import drinks
+from .grips import PEN, drinks, palm_for
 from .puppet import RELAXED, Puppet
 from .rules import hang, rule
 from .turns import ramp, soft
@@ -130,9 +130,11 @@ def desk(p, spot, touch, high=0.75):
     return d
 
 
-def on_table(p, d, hands="rl"):
+def on_table(p, d, hands="rl", thick=0.0):
+    """these hands work on a table, or on something so thick that lies there"""
     for s in hands:
         p.works(s, d, *p.parts["loop"])
+        p.arms[s].face = d + [0, thick, 0], [0, 1, 0]
 
 
 def hold(p, s, at, way, up, w, grip=0.5):
@@ -240,8 +242,10 @@ def write(p, w, spot, touch, up=0.0):
     u = turn_of(p)
     line = once(p, (0, 0), (0.42, 1), (0.50, 0), (0.92, 1))  # two lines, and back to the left
     small = np.sin(2 * np.pi * 24 * u) * np.where((u > 0) & (u < 1), 1, 0) * (1 - up)
-    at = d + np.stack((0.02 - 0.14 * line, 0.030 + 0.004 * small, 0.02 * np.cos(2 * np.pi * u) + 0.004 * small), 1)
-    hold(p, "r", at, [0.45, -0.35, 0.8], [-0.35, 0.9, 0.2], w, 0.55)
+    # the pen is on the paper, and beside it the edge of the hand
+    tip = d + np.stack((0.06 - 0.14 * line, 0.001 + 0.002 * np.abs(small) + 0.015 * up, 0.04 + 0.02 * np.cos(2 * np.pi * u) + 0.004 * small), 1)
+    way, back = [0.55, -0.22, 0.80], [-0.42, 0.78, 0.46]
+    hold(p, "r", palm_for(p.body, "r", tip, PEN, way, back), way, back, w, 0.55)
     hold(p, "l", d + [0.17, 0.02, -0.02], [-0.6, 0, 0.8], [0, 1, 0], w, 0.15)
     on_table(p, d)
     b = p.parts["loop"][1]
@@ -261,7 +265,7 @@ def _(p, w, spot, touch):
         beat = np.sin(2 * np.pi * (15 * u + late)) * (0.6 + 0.4 * np.sin(2 * np.pi * (3 * u + late)))
         at = d + np.stack((WAY[s] * 0.10 + 0.012 * np.sin(2 * np.pi * (4 * u + late)), 0.055 + 0.004 * beat, -0.06 + 0 * u), 1)
         hold(p, s, at, [-WAY[s] * 0.30, -0.08, 1], [0, 1, 0], w, 0.34 + 0.07 * beat)
-        on_table(p, d, s)
+        on_table(p, d, s, 0.014)  # the keys
     p.head[:, 0] += 0.20 * w + 0.03 * w * p.wave(2)
     p.pelvis[:, 0] += 0.06 * w
     p.trunk[:, 0] += 0.08 * w

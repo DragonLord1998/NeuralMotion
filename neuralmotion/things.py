@@ -6,7 +6,7 @@ is taken. What is done once has no parts; what lasts as long as one likes has "i
 import numpy as np
 
 from .body import SIDES, WAY
-from .grips import BRISTLES, bites, drinks, held_along, palm_for
+from .grips import BLADE, BRISTLES, END, KNIFE, OPEN, STICK, bites, drinks, held_along, palm_for
 from .puppet import Puppet
 from .rules import beside_hips, hang, rule, stands
 from .seats import hold, once, step, to_mouth, turn_of
@@ -306,6 +306,8 @@ def wipe(body, fps, touch, x=0.17, y=0.0, z=0.08, times=3, stays=4.0, upright=Fa
     at = touch + np.stack((WAY[s] * 0.05 + 0.75 * x * np.sin(c) + 0.25 * x * slow, 0.018 + y * np.cos(c), z * np.cos(c) * (not upright)), 1)
     way, up = ((WAY[s] * -0.15, 0.95, 0.25), (0, 0.25, -1)) if upright else ((0.45, -0.35, 0.8), (-0.6, 0.7, 0.2)) if tool else (FORWARD, FLAT)
     hold(p, s, at, way, up, w, grip)
+    if not tool:
+        p.arms[s].face = touch, (0, 0, -1) if upright else (0, 1, 0)
     low(p, touch, w)
     p.trunk[:, 1] += w * (0.06 * np.sin(c - 0.4) * x / 0.17 - WAY[s] * 0.06)
     p.hips[:, 0] += w * 0.018 * np.sin(c - 0.6) * x / 0.17
@@ -313,6 +315,8 @@ def wipe(body, fps, touch, x=0.17, y=0.0, z=0.08, times=3, stays=4.0, upright=Fa
     if tool or touch[1] < 0.6:  # the other hand holds the pan, or leans on the edge
         o = "l" if s == "r" else "r"
         hold(p, o, touch + [WAY[o] * max(0.21, 0.17 + x), 0.02 if not tool else -0.06, -0.10 * (not tool)], FORWARD, FLAT, w, 0.35)
+        if not tool:
+            p.arms[o].face = touch, (0, 1, 0)
     p.works(s, touch, *p.parts["loop"])
     if tool or touch[1] < 0.6:
         p.works(o, touch, *p.parts["loop"])
@@ -326,10 +330,13 @@ def chop(body, fps, touch, stays=4.0, times=12):
     p, w = lasting(body, fps, stays)
     touch, c = np.asarray(touch, float), cycle(p, times)
     beat, along = 0.5 + 0.5 * np.cos(c), np.sin(cycle(p, 1))
-    hold(
-        p, "r", touch + np.stack((-0.09 + 0.05 * along, 0.055 + 0.030 * beat, -0.02 + 0.012 * np.sin(c)), 1), (0.35, -0.1, 1), (-0.8, 0.6, 0), w, 0.68
-    )
-    hold(p, "l", touch + np.stack((0.09 + 0.05 * along, 0.045 + 0 * c, 0 * c), 1), (-0.6, -0.45, 0.7), FLAT, w, 0.5)
+    # the blade points ahead and to the left; its tip stays low while the handle goes up and down
+    way, up = held_along("r", *BLADE, np.stack((0.75 + 0 * beat, -0.10 - 0.13 * beat, 0.65 + 0 * beat), 1), (0, -1, 0))
+    tip = touch + np.stack((0.05 + 0.03 * along, 0.001 + 0.008 * beat, 0.05 - 0.03 * along + 0.006 * np.sin(c)), 1)
+    hold(p, "r", palm_for(body, "r", tip, KNIFE[2], way, up), way, up, w, 0.68)
+    # the other hand holds what is cut, on the left of the blade, with the fingertips drawn back
+    hold(p, "l", touch + np.stack((0.13 + 0.03 * along, 0.03 + 0 * c, -0.04 - 0.03 * along), 1), (-0.45, -0.35, 0.8), (0.1, 1, 0.2), w, 0.55)
+    p.arms["l"].face = touch + [0, 0.012, 0], (0, 1, 0)
     p.head[:, 0] += 0.006 * w * beat
     looks_at(p, touch, w)
     for s in "rl":
@@ -462,6 +469,9 @@ def snack(body, fps, stays=6.0, what="drink"):
     return p
 
 
+LONG = 1.405  # metres from the floor to the upper hand, along a broom or a mop
+
+
 @rule("broom_sweep", "Sweep the floor", x=0.26, z=0.05, lean=0.16)
 @rule("mop_floor", "Mop the floor", x=0.30, z=0.10, lean=0.24, times=2)
 @rule("vacuum_clean", "Vacuum", x=0.05, z=0.24, lean=0.20, times=2, one=True)
@@ -469,11 +479,20 @@ def stick(body, fps, stays=4.0, x=0.26, z=0.05, times=3, lean=0.16, one=False):
     """both hands on a long handle, or one on that of the vacuum cleaner"""
     p, w = lasting(body, fps, stays)
     k, c = p.size, cycle(p, times)
-    go = np.stack((x * np.sin(c), 0.02 * np.cos(2 * c), z * np.cos(c)), 1) * k
-    hold(p, "r", np.array([-0.22 if one else -0.12, 0.93 if one else 0.92, 0.36]) * k + go, (0.25, -0.25, 1), (-0.9, 0.5, 0.1), w, 0.68)
-    if not one:
-        ahead = np.outer(np.maximum(-np.sin(c), 0) * x / 0.26, [0, 0, 0.06 * k])  # its shoulder comes forward when the other hand goes away
-        hold(p, "l", np.array([0.10, 1.20, 0.35]) * k + go * [0.45, 1, 0.5] + ahead, (-0.75, 0.05, 0.7), (0.2, 0.75, 0.6), w, 0.68)
+    if one:
+        go = np.stack((x * np.sin(c), 0.02 * np.cos(2 * c), z * np.cos(c)), 1) * k
+        hold(p, "r", np.array([-0.22, 0.93, 0.36]) * k + go, (0.25, -0.25, 1), (-0.9, 0.5, 0.1), w, 0.68)
+    else:  # one stick runs through both hands down to the floor, so they are where it is
+        high = min(1.20 * k, 0.88 * LONG)  # somebody tall takes it at its end all the same
+        top = np.array([0.09 * k, high, 0.35 * k]) + np.stack((0.30 * x * np.sin(c), 0.015 * np.cos(2 * c), 0.4 * z * np.cos(c)), 1) * k
+        out = np.sqrt(LONG**2 - top[:, 1] ** 2)  # how far its lower end is from below its upper one
+        side = -0.62 + 1.9 * x * np.sin(c)  # which way it goes: ahead and to the right, and to and fro
+        foot = top * [1, 0, 1] + np.stack((np.sin(side), 0 * side, np.cos(side)), 1) * out[:, None]
+        stick = (top - foot) / LONG
+        way, up = held_along("l", END[1], (1, 0, 0), stick, (-0.75, 0.1, 0.7))
+        hold(p, "l", palm_for(body, "l", top, END[0], way, up), way, up, w, 0.68)
+        way, up = held_along("r", STICK[1], (1, 0, 0), stick, (0.5, -0.2, 0.9))
+        hold(p, "r", palm_for(body, "r", top - stick * (0.32 + 0.4 * z * np.cos(c))[:, None] * k, STICK[0], way, up), way, up, w, 0.68)
         for s, out in (("l", [1.0, -0.15, 0.1]), ("r", [1.0, -0.45, 0.1])):  # the elbows stay beside the body when the stick comes close
             p.arms[s].elbow = np.array(out) * w[:, None]
     p.pelvis[:, 0] += lean * 0.5 * w
@@ -549,7 +568,8 @@ def stay(body, fps, stays=6.0, what="mirror", touch=(0, 1.05, 0.29)):
         p.head[:, 1] += 0.35 * w * np.sin(c)
     else:
         for s in SIDES:
-            hold(p, s, np.array([WAY[s] * 0.17, 1.02 + 0.01 * np.sin(2 * c).mean(), 0.34]) * k, (-WAY[s] * 0.1, 0.1, 1), (WAY[s], 0, 0), w, 0.3)
+            way, up = (0, 0.1, 1), (WAY[s], 0, 0)  # flat against the sides of a box that is 30 cm wide, whoever carries it
+            hold(p, s, palm_for(body, s, (WAY[s] * 0.15, 1.02 * k, 0.12 + 0.24 * k), OPEN, way, up), way, up, w, 0.1)
         p.trunk[:, 0] -= 0.06 * w
         p.legs["l"].load, p.legs["r"].load = 0.5 + 0.12 * w * np.sin(c), 0.5 - 0.12 * w * np.sin(c)
     return p

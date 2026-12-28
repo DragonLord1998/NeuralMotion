@@ -48,6 +48,7 @@ class Arm:
         self.near = []  # the same, but on the body itself: (role, place as this bone sees it, how much)
         self.beside = np.zeros(3)  # and so far from there, as the room sees it: what is held is between the hand and the body
         self.way, self.up, self.held = np.tile(Z, (n, 1)), np.tile(UP, (n, 1)), np.zeros(n)  # where the fingers and the back of the hand point
+        self.face = None  # (a place, the way out): a surface that the hand lies or works on, so its skin does not go into it
         self.lap = np.zeros(n)  # rests on the thigh
         self.heavy = 0.0  # 1: hangs straight down however the trunk leans
         self.elbow = np.zeros((n, 3))  # where the elbow points, as the chest sees it: outwards, up, ahead. 0: where it falls by itself
@@ -118,10 +119,7 @@ class Puppet:
     def works(self, s, thing, start, end):
         """notes that this hand does something to a thing of the room, from `start` to `end` seconds. at: where the thing is, as it was asked
         for; palm: where the middle of the palm is when it begins"""
-        start, end = round(start, 2), round(end, 2)  # as the note says it: a hand that wipes is 2 cm further a picture later
-        palm = self.arms[s].goal[int(round(start * self.fps))]
-        note = {"hand": s, "start": start, "end": end}
-        note.update({k: [round(float(x), 3) for x in v] for k, v in (("at", thing), ("palm", palm))})
+        note = {"hand": s, "start": round(start, 2), "end": round(end, 2), "at": [round(float(x), 3) for x in thing], "palm": None}
         self.about.setdefault("touch", []).append(note)
 
     def both(self, part, value):
@@ -180,14 +178,19 @@ class Puppet:
             self.arms[s].v = self.arms[s].v + np.outer(deeper, [0.45, 0.05, 0.35])
 
     def hands(self, R, P):
-        """a hand that reaches down stays on the floor, not in it"""
+        """a hand that reaches down stays on the floor, not in it, and one that works on a table or a window on that"""
         b = self.body
         for s, g in self.arms.items():
-            if not (g.on.any() and (g.goal[g.on > 0, 1] < 0.3 * self.size).any()):
-                continue
-            if f"palm_{s}" not in b.parts:
+            low = g.on.any() and (g.goal[g.on > 0, 1] < 0.3 * self.size).any()
+            if f"palm_{s}" not in b.parts and (low or g.face):
                 b.part(f"palm_{s}", b.on(f"hand_{s}", below=True), 160)
-            g.goal[:, 1] += soft(np.maximum(0.003 - b.lowest(f"palm_{s}", R, P), 0) * (g.on > 0) / np.maximum(g.on, 0.25), 1.0, self.loop)
+            if low:
+                g.goal[:, 1] += soft(np.maximum(0.003 - b.lowest(f"palm_{s}", R, P), 0) * (g.on > 0) / np.maximum(g.on, 0.25), 1.0, self.loop)
+            if g.face:
+                at, out = (np.asarray(v, float) for v in g.face)
+                x = np.concatenate([b.skin(f"palm_{s}", R[a : a + 64], P[a : a + 64]) for a in range(0, self.n, 64)])
+                deep = 0.002 - ((x - at) @ out).min(1)  # only once it is there: it may come from below the table
+                g.goal += np.outer(soft(np.maximum(deep, 0) * ramp((g.on - 0.8) / 0.18), 1.0, self.loop), out)
 
     def heels(self, R):
         """what the ankle cannot bend any more the heel does: it comes up, as in a deep squat"""
@@ -455,6 +458,8 @@ class Puppet:
         arm still goes in, is in about["misses"]"""
         b = self.body
         R, hips = self.solve()
+        for t in self.about.get("touch", ()):  # only now it is known: a hand on a table is as high as its skin says
+            t["palm"] = [round(float(x), 3) for x in self.arms[t["hand"]].goal[int(round(t["start"] * self.fps))]]
         tie = None
         if "loop" in self.parts:
             tie = [int(round(x * self.fps)) for x in self.parts["loop"]] + [0.6 * self.fps]

@@ -1,5 +1,5 @@
 """Where things lie in a hand. The numbers are those of NeuralHome (tools/layouts/grips.py), which draws the things and closes the fingers; so
-the rim of a cup is at the lips, and not only the hand.
+a pen writes on the desk and a stick runs through both hands.
 
 A place in a hand is metres from the wrist, for somebody 1.7 m tall: along the fingers, out of the palm, towards the thumb. Directions are given
 the same way, so everything here is right for both hands."""
@@ -9,6 +9,12 @@ import numpy as np
 from .turns import frame, turned, unit
 
 USUAL = 1.7
+PEN = [0.123, 0.081, -0.016]  # its tip
+KNIFE = [[0.128, 0.103, 0.012], [0.174, 0.160, 0.055], [0.221, 0.216, 0.098]]  # its edge, from the handle to the tip
+BLADE = [0.548, 0.668, 0.504], [0.199, 0.481, -0.854]  # where the blade points, and where it cuts
+STICK = [0.078, 0.037, 0], [-0.3, -0.15, 0.94]  # a place in it, and where it goes up: the lower hand of a broom
+END = [0.084, 0.042, 0], [-0.15, -0.87, 0.45]  # and the upper hand, which lies on its end
+OPEN = [0.075, 0.026, 0]  # what lies on the open palm
 BRISTLES = [0.137, 0.077, -0.005], [0.288, 0.895, 0.341], [-0.531, -0.148, 0.834]  # of a toothbrush, where they look, and its handle goes
 CUP = [0.083, 0.060, -0.007], [-0.886, 0.465, -0.043]  # its handle, and where the front of the cup is, a quarter turn from the handle
 APPLE = [0.118, 0.052, 0.007]  # its middle

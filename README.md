@@ -12,7 +12,7 @@ python -m neuralmotion show
 
 Python 3.10 or newer. The first line only fetches the example characters; without it a plain figure is shown.
 
-A page opens with a character and 120 ready movements. Beside each one it says how far its feet slide, whether anything is in the floor or in the body, whether a joint goes too far, and how hard the hardest jolt is.
+A page opens with a character and 128 ready movements. Beside each one it says how far its feet slide, whether anything is in the floor or in the body, whether a joint goes too far, and how hard the hardest jolt is.
 
 `python -m neuralmotion show --character alex`, or any `.glb` or `.vrm`, shows them on another body.
 

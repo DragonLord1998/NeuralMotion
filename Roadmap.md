@@ -19,7 +19,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 
 ## In progress
 
-- [ ] Alex's upper arm goes into the side of the chest in ready movements, which were made for Sam (walking, squatting, sitting down): measured; how far the arms may stand out in the walk is being decided
+- [ ] Alex's upper arm goes into the side of the chest in ready movements, which were made for Sam (walking, squatting, sitting down). The arms are to hang loosely and swing, elbows a little bent, and in the squat come forward for balance: begun, not good enough yet
 - [ ] The studio fits movements while somebody is on the way, instead of taking files made beforehand (the part here is done, the studio does not call it yet)
 - [ ] All movements to measure for the fuller Alex: made and checked, 151 of 154 are good; online with the new Alex
 

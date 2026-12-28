@@ -37,7 +37,7 @@ engine.play(m)                                # NeuralCharacterEngine
 
 `examples/first_steps.py` shows more of it.
 
-**Where it stands (28 December 2026):** works, online: 128 ready movements, and movements made to measure for a body and a place. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (28 December 2026):** works, online: 128 ready movements, and movements made to measure for a body and a place. Being worked on: arms that hang loosely and keep clear of the chest. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## What works
 

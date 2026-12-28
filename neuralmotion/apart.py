@@ -71,6 +71,27 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=26, tie=No
     """the same turns, with arms (and legs) clear of the body and of each other. Pictures where nothing touches stay as they are.
     tie: (a, b, wide) of an inner loop, whose picture b is equal to a and has to remain so
     keep: {"l": n numbers, 0 to 1} how much a hand has to stay where it is. Then the elbow gives way, and if that is not enough, the trunk"""
+    turns, left = ways(body, R, hips, loop, legs, room, rounds, tie, keep)
+    bad = trouble(body, turns, left)
+    if bad > 1:  # deep in the middle of the body the nearest way out is now here, now there. To the side of the arm it is always out
+        others, left = ways(body, R, hips, loop, legs, room, rounds, tie, keep, True)
+        turns = others if trouble(body, others, left) < bad else turns
+    return turns, hips
+
+
+def trouble(body, R, left):
+    """more than 1: an arm is still deep in the body, or it got out by a way that no shoulder goes"""
+    beyond = 0.0
+    for role, j, up in limits.joints(body):
+        if role.startswith("upper_arm"):
+            axis, low, high = limits.table(role)
+            a = limits.apart(back(R[:, up]) @ R[:, j], axis)
+            beyond = max(beyond, float(np.maximum(low - a, a - high).max()))
+    return max(left / 0.018, beyond / np.radians(12))
+
+
+def ways(body, R, hips, loop, legs, room, rounds, tie, keep, aside_only=False):
+    """one try of part_ways: the turns, and how deep something still goes in. aside_only: no arm goes out of the body towards its other side"""
     parts(body)
     start, P = R, body.places(R, hips)
     keep = {s: w for s, w in (keep or {}).items() if np.any(w)}
@@ -86,7 +107,12 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=26, tie=No
     busy = {p[:2]: None for p in pairs}
     some = np.arange(len(R)) % 3 == 0 if len(R) > 40 else np.ones(len(R), bool)  # at first every third picture is enough
     last, idle = rounds, 0  # rounds in a row that brought next to nothing
-    best, least, before = None, np.inf, np.inf  # caught between two parts an arm may go to and fro: then the best try counts, not the last one
+    best, least, left, before = (
+        None,
+        np.inf,
+        0.0,
+        np.inf,
+    )  # caught between two parts an arm may go to and fro: then the best try counts, not the last one
     rounds += 8 * bool(keep)
 
     def tied(x):
@@ -114,6 +140,10 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=26, tie=No
             if on is not None and not on.any():
                 continue
             far, at, way = gap(body, moving, still, R, P, some if on is None else on & some)
+            if aside_only and still == "core":
+                out = R[:, body.roles["chest"], :, 0] * (1.0 if moving[-1] == "l" else -1.0)
+                much = np.clip(-far / 0.03 - 0.3, 0, 1)
+                way = unit(way + out * (much * (0.5 + np.maximum(-(way * out).sum(1), 0)))[:, None])
             busy[moving, still] = maximum_filter1d((far < space + 0.04).astype(int), 13, mode="wrap" if loop else "nearest") > 0
             need = np.clip(space + 0.001 - far, 0, 0.06)
             worst, deep = max(worst, float(need.max())), deep + float((need**2).sum())
@@ -144,14 +174,14 @@ def part_ways(body, R, hips, loop=False, legs=True, room=ROOM, rounds=26, tie=No
                     turn["trunk"] *= np.minimum(1, 0.35 / np.maximum(np.linalg.norm(turn["trunk"], axis=1), 1e-9))[:, None]
                     tied(turn["trunk"])
         if some.all() and deep < least:
-            best, least = R, deep
+            best, least, left = R, deep, worst
         idle = idle + 1 if deep > 0.97 * before else 0
         before = min(before, deep)
         if worst < 0.0015 or (turn_ >= 12 and idle >= 3):
             if some.all():
                 break
             some[:], before, idle, last = True, np.inf, 0, min(last, turn_ + 7)
-    return best if best is not None else R, hips
+    return (best, left) if best is not None else (R, worst)
 
 
 def put_back(body, R, hips, s, start, was, much, elbow):

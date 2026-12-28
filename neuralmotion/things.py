@@ -209,7 +209,7 @@ def handle(
     near = chest + 0.045 - touch[2] - min(pull[2][2], 0)  # a drawer comes out towards the chest
     if again and near > 0.04:
         makes_room(p, near, pull[0], again[0])
-    near = chest + 0.235 - touch[2]
+    near = chest + 0.235 - touch[2] - 0.8 * min(pull[2][2], 0)  # also when it is drawn close
     between = body.at("hips")[1] - 0.05 < touch[1] < body.at("chest")[1] - 0.10 and abs(touch[0]) < 0.2
     if between and near > 0.08 and not both and not again:  # just before the chest, where the upper arm would go through it
         makes_room(p, near, 0.05, end - 0.1)

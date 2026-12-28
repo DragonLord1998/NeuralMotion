@@ -357,6 +357,9 @@ class Puppet:
         if np.any(g.heavy):
             falls = g.heavy * np.clip(-unit(g.v)[:, 1:2] * 1.15, 0, 1)
             free = free + (np.einsum("nab,nb->na", self.F, g.v * side) * L - free) * falls
+            # when the trunk leans over to the other side the arm lies against the flank: straight down would be through the body
+            lack = np.maximum(g.v[:, 0] - way * (free * C[:, :, 0]).sum(1) / L - 0.05, 0)
+            free = free + C[:, :, 0] * (way * L * lack**2 / (lack + 0.03))[:, None]
         palm = np.einsum("nab,b->na", C, b.palm(s))
         H = None
         for _ in range(3 if on.any() else 1):

@@ -437,6 +437,28 @@ def test_hands_reach_other_places():
                 assert v.max() < 20 or said.get(f"hand_{s}", 0) > 0.9 * v.max() / 1000, (name, who, v.max(), said)
 
 
+def test_soles_on_the_floor():
+    """who stands or sits has heel and ball on the floor, also a character whose feet point down in its file, as in shoes with heels"""
+    alex = Body(figure.load("alex"))
+    assert all((SAM.flat[s] == np.eye(3)).all() for s in "lr") and SAM.stands == SAM.tall  # nothing changes for flat feet
+    tilt = np.degrees(np.arcsin(-alex.flat["l"][1, 2]))
+    print(f"      Alex's feet are tilted by {tilt:.0f} degrees; when they are flat the hips are {1000 * (alex.tall - alex.stands):.0f} mm lower")
+    assert abs(tilt) > 10
+    for who, body in (("Sam", SAM), ("Alex", alex)):
+        words = []
+        for name in ("idle_calm", "sofa_sit", "desk_type", "hands_wash"):
+            m = nm.get(name) if body is SAM else nm.make(name, body, fps=30)
+            R, hips = body.open(m)
+            a, b = m.parts.get("loop", (0, len(R)))
+            high = 1000 * np.max([body.heights(s, R[a:b], body.places(R[a:b], hips[a:b])) for s in "lr"], (0, 1))
+            words.append(f"{name} {high[0]:.0f} and {high[1]:.0f}")
+            assert high.max() < 6 and "sole" not in nm.faults(m, body), (who, name, high)
+        print(f"      {who}, heel and ball above the floor at most, mm: {', '.join(words)}")
+    found = nm.faults(nm.get("idle_calm"), alex)  # one made for flat feet
+    print(f"      Sam's movement on Alex: {nm.check.words(found)}")
+    assert "sole" in found
+
+
 def test_good_enough():
     """before a thing that is close to the chest there is room for the arms, also with a full chest; and what is not good is said, with the reason"""
     alex = Body(figure.load("alex"))

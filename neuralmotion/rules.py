@@ -217,7 +217,7 @@ def turn(body, fps, angle=90.0):
     p.head[:, 1] = soft(p.key((0, 0.05, 0), (0.40, 0.55, 0.42 * side), (long + 0.3, 0)), 2)
     p.trunk[:, 1] = p.key((0, 0.1, 0), (0.6, 0.12 * side), (long + 0.35, 0))
     for n, s in enumerate(order):
-        g, home = p.legs[s], (body.at(f"foot_{s}") + body.feet[s]["ball"]) * [1, 0, 1]
+        g, home = p.legs[s], body.home(s)
         g.room = np.zeros(p.n)
         for m in range(pairs):
             start = 0.35 + (2 * m + n) * one
@@ -366,7 +366,7 @@ def squat(body, fps, seconds=2.8, deep=0.46):
     """deep: how far the hips go down, as a share of their height"""
     p = Puppet(body, seconds, fps, loop=True)
     w = ramp(p.t / (0.42 * seconds)) - ramp((p.t - 0.50 * seconds) / (0.42 * seconds))
-    p.hips[:, 1] = -deep * body.tall * w
+    p.hips[:, 1] = -deep * body.stands * w
     p.pelvis[:, 0], p.trunk[:, 0] = 0.50 * w, 0.02 + 0.20 * w
     p.head[:, 0] = -0.38 * w
     for s in SIDES:
@@ -528,7 +528,7 @@ def tree(body, fps, coming=3.0, stays=6.0, going=2.8):
     inside = np.array([-(2 * side - 0.180 * k), -calf, 0.02 * k]) / L
     g.free, g.v = ramp(np.clip(up * 4, 0, 1)), flat + (inside - flat) * up[:, None] + np.outer(np.sin(np.pi * up), [0.05, 0, 0.12])
     g.knee = np.array([0.1, 0, 1.0]) + np.outer(up, [0.9, 0, -0.72])
-    g.point, g.least = 0.10 + 0.70 * up**2, np.full(p.n, body.at("foot_l")[1] + 0.002) + 0.14 * k * ramp(np.clip(up * 2.5, 0, 1))
+    g.point, g.least = 0.10 + 0.70 * up**2, np.full(p.n, body.ankle("l") + 0.002) + 0.14 * k * ramp(np.clip(up * 2.5, 0, 1))
     p.pelvis[:, 2] -= 0.05 * up
     p.alive(0.5, round(stays / 4))
     for s in SIDES:

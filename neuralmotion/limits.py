@@ -75,7 +75,12 @@ def joints(body):
 
 def angles(body, R):
     """{role: n x 3 angles}"""
-    return {role: apart(back(R[:, up]) @ R[:, j], table(role)[0]) for role, j, up in joints(body)}
+    return {role: apart(own(body, R, j, up), table(role)[0]) for role, j, up in joints(body)}
+
+
+def own(body, R, j, up):
+    """the turn of a bone against the one above it. A foot is at zero when it is flat on the floor, whatever it looks like in the file"""
+    return back(R[:, up] @ body.rest(up).T) @ R[:, j] @ body.rest(j).T
 
 
 def over(motion, character):
@@ -96,8 +101,7 @@ def limit(body, R, loop=False):
     R = R.copy()
     for role, j, up in joints(body):
         axis, low, high = table(role)
-        own = back(R[:, up]) @ R[:, j]
-        a = apart(own, axis)
+        a = apart(own(body, R, j, up), axis)
         off = np.clip(a, low, high) - a
         if not off.any():
             continue
@@ -105,5 +109,5 @@ def limit(body, R, loop=False):
         eased = soft(off, 1.5, loop)
         new = np.clip(a + np.where(np.abs(eased) > np.abs(off), eased, off), np.minimum(low, a), np.maximum(high, a))
         new = np.clip(new, low, high)
-        body.turn(R, j, R[:, up] @ together(new, axis) @ back(R[:, j]))
+        body.turn(R, j, R[:, up] @ body.rest(up).T @ together(new, axis) @ body.rest(j) @ back(R[:, j]))
     return R

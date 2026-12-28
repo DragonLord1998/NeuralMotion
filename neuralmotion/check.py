@@ -8,17 +8,19 @@ What is made for a body and a place need not be good: a drawer can come out so f
 movement may be the better one."""
 
 import numpy as np
+from scipy.ndimage import minimum_filter1d
 
 from .body import Body
 
 # metres, degrees, g
-LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, floor=0.01, joint=15.0, jolt=4.0)
+LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, sole=0.008, floor=0.01, joint=15.0, jolt=4.0)
 WORDS = dict(
     hand="a hand is {} beside its place",
     arm="an arm goes {} into the body",
     leg="a leg goes {} into the other one",
     seat="it sits {} beside the height of the seat",
     foot="a foot slides {} in a step",
+    sole="a foot that should stand hangs {} above the floor",
     floor="it goes {} into the floor",
     joint="a joint goes {} beyond its range",
     jolt="the hardest jolt is {}",
@@ -31,7 +33,7 @@ def faults(motion, character, wish=None, **limits):
     high the floor on which it ends, for a movement that was made for other places: a person can stand elsewhere, but the heights stay.
     limits: others than LIMITS, by their names"""
     from .apart import depth
-    from .clean import jolts, sliding, under_floor
+    from .clean import jolts, noted, sliding, under_floor
     from .limits import over
 
     body, about = character if isinstance(character, Body) else Body(character), motion.about
@@ -47,11 +49,13 @@ def faults(motion, character, wish=None, **limits):
             off.append(float(np.linalg.norm(P[k, j] + R[k, j] @ body.palm(t["hand"]) - t["palm"])))
     seat, touch = ([np.subtract(wish[k], there)] if wish and k in wish and there else [] for k, there in places(about).items())
     off += [np.linalg.norm(t - s) for t in touch for s in seat] or [abs(t[1]) for t in touch]
+    stands = noted(motion) or {}
     much = dict(
         hand=float(max(off, default=0.0)),
         arm=max(deep.values()),
         leg=legs,
         foot=sliding(motion, body)["worst"] / 1000,
+        sole=max((hangs(body, s, R, P, on, motion.fps) for s, on in stands.items()), default=0.0),
         floor=max(under_floor(body, R, P), abs(wish["up"] - about["ends"][1]) if wish and "up" in wish and "ends" in about else 0),
         joint=max(over(motion, body).values(), default=0.0),
         jolt=max(jolts(motion, body).values()),
@@ -63,6 +67,13 @@ def faults(motion, character, wish=None, **limits):
     most = {**LIMITS, **({} if {"seat", "touch"} & set(about) else dict(jolt=QUICK)), **limits}
     much = {k: round(v, 1 if k in ("joint", "jolt") else 3) for k, v in much.items()}
     return {k: (v, most[k]) for k, v in much.items() if v > most[k]}
+
+
+def hangs(body, s, R, P, on, fps):
+    """how high heel or ball are while they should stand. The first and the last tenth of a second do not count: there it comes down or lifts"""
+    on = minimum_filter1d(on.astype(int), 2 * round(0.1 * fps) + 1, axis=0, mode="nearest") > 0
+    k = on.any(1)
+    return float(body.heights(s, R[k], P[k])[on[k]].max()) if k.any() else 0.0
 
 
 def places(about):

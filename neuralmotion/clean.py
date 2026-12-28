@@ -143,13 +143,14 @@ def lock(body, R, hips, on, fps, loop=False, flatten=True, rounds=5, aside=None)
     P = body.places(R, hips)
     goals, offs, stands = {}, {}, {}
     for s in SIDES:
-        foot, o = roles[f"foot_{s}"], body.feet[s]
+        foot, o, flat = roles[f"foot_{s}"], body.feet[s], body.flat[s]
         any_, both = on[s].any(1), on[s].all(1)
         look = np.unwrap(heading(R[:, foot]))
         ball = P[:, foot] + R[:, foot] @ o["ball"]
         heel = P[:, foot] + R[:, foot] @ o["heel"]
         # where the ball is when the foot is flat: a foot on its heel shows it by its heel
-        print_ = np.where(on[s][:, 1:], ball, heel + np.einsum("nab,b->na", yaw(look), o["ball"] - o["heel"]))[:, [0, 2]]
+        d = o["ball"] - o["heel"]
+        print_ = np.where(on[s][:, 1:], ball, heel + np.einsum("nab,b->na", yaw(look) @ flat, d))[:, [0, 2]]
         off, way, known, held = np.zeros((n, 2)), np.zeros((n, 1)), np.zeros(n, bool), np.zeros(n, bool)
         for a, b in spans(any_, 2, loop):
             i = np.arange(a, b) % n
@@ -169,17 +170,16 @@ def lock(body, R, hips, on, fps, loop=False, flatten=True, rounds=5, aside=None)
         body.turn(R, foot, turn)
         if flatten:  # heel and ball both on the floor: the foot is level, whatever it was
             much = soft(both.astype(float), 1.2, loop)
-            level = yaw(np.unwrap(heading(R[:, foot])))
+            level = yaw(np.unwrap(heading(R[:, foot]))) @ flat
             body.turn(R, foot, between(R[:, foot], level, np.clip(much * 1.05, 0, 1)) @ back(R[:, foot]))
             if f"toes_{s}" in roles:
                 t = roles[f"toes_{s}"]
                 much = np.clip(soft(on[s][:, 1].astype(float), 1.2, loop) * 1.05, 0, 1)
-                body.turn(R, t, between(R[:, t], yaw(np.unwrap(heading(R[:, foot]))), much) @ back(R[:, t]))
+                body.turn(R, t, between(R[:, t], yaw(np.unwrap(heading(R[:, foot]))) @ flat, much) @ back(R[:, t]))
         new = ball.copy()
         new[:, [0, 2]] += off
         # a foot that stands on its heel alone is held there: the ball goes where the heel puts it
-        d = o["ball"] - o["heel"]
-        by_heel = heel + np.einsum("nab,b->na", yaw(look) - yaw(look + way) + R[:, foot], d)
+        by_heel = heel + np.einsum("nab,b->na", (yaw(look) - yaw(look + way)) @ flat + R[:, foot], d)
         by_heel[:, [0, 2]] += off
         only = np.clip(soft((on[s][:, 0] & ~on[s][:, 1]).astype(float), 0.8, loop), 0, 1)[:, None]
         new = new * (1 - only) + by_heel * only

@@ -72,7 +72,7 @@ class Puppet:
         self.fps, self.loop, self.name = fps, loop, name
         self.n = n = int(round(seconds * fps)) + (0 if loop else 1)
         self.t, self.seconds = np.arange(n) / fps, seconds
-        self.size = b.tall / 0.88  # 1 for an average adult
+        self.size = b.stands / 0.88  # 1 for an average adult
         self.hips = np.zeros((n, 3))
         self.face = np.zeros(n)  # which way it looks, may go round as often as it likes
         self.pelvis, self.trunk, self.head = (np.zeros((n, 3)) for _ in range(3))
@@ -197,7 +197,7 @@ class Puppet:
         c = self.body.roles
         axis, low, high = table("foot_l")
         for s, g in self.legs.items():
-            bent = apart(back(R[:, c[f"shin_{s}"]]) @ R[:, c[f"foot_{s}"]], axis)[:, 0]
+            bent = apart(back(R[:, c[f"shin_{s}"]]) @ R[:, c[f"foot_{s}"]] @ self.body.flat[s].T, axis)[:, 0]
             up = np.maximum(low[0] + 0.03 - bent, 0) - np.maximum(bent - high[0] + 0.03, 0) * ramp(g.at[:, 1] / (0.05 * self.size))
             g.pitch = g.pitch + soft(up, 1.5, self.loop) * (1 - g.free)
 
@@ -213,7 +213,7 @@ class Puppet:
         spine, C = A @ turned(self.trunk * 0.45), A @ turned(self.trunk)
         for role, M in (("hips", A), ("spine", spine), ("chest", C)):
             b.turn(R, c[role], M @ back(R[:, c[role]]))
-        hips = self.hips + self.shift + [0, b.tall - self.still, 0]
+        hips = self.hips + self.shift + [0, b.stands - self.still, 0]
         home = b.at("hips") * [1, 0, 1]
         hips = hips + np.einsum("nab,b->na", F, home)
         hips = hips - UP * self.dip(R, hips)[:, None]
@@ -251,14 +251,14 @@ class Puppet:
     # ---- legs ----
     def ankle(self, s):
         """where the ankle is when the foot stands as it should"""
-        b, g, foot = self.body, self.legs[s], self.body.feet[s]
-        home = (b.at(f"foot_{s}") + foot["ball"]) * [1, 0, 1]
+        b, g, flat = self.body, self.legs[s], self.body.flat[s]
+        ball, heel = (flat @ b.feet[s][k] for k in ("ball", "heel"))
+        home = b.home(s)
         M = self.F @ yaw(g.yaw * WAY[s]) if g.room is None else yaw(g.room + g.yaw * WAY[s])
         T = M @ turned(g.pitch[:, None] * X)
-        ball, heel = foot["ball"], foot["heel"]
         pivot = np.where((g.pitch > 0)[:, None], ball, heel)  # rolls over the ball, or stands on the heel
         low = home + g.at + UP * self.up[s][:, None] + np.einsum("nab,nb->na", M, pivot - ball)
-        return low - np.einsum("nab,nb->na", T, pivot), T, M
+        return low - np.einsum("nab,nb->na", T, pivot), T @ flat, M
 
     def dip(self, R, hips):
         """how much lower the hips have to be so that both feet reach their places"""
@@ -312,11 +312,11 @@ class Puppet:
         hinge = np.cross(d, unit(pole - d * (pole * d).sum(-1, keepdims=True)))
         for j, way in ((a, K - P[:, a]), (k, E - K)):
             b.turn(R, j, frame(way, hinge) @ rest @ back(R[:, j]))
-        loose = R[:, k] @ turned(g.point[:, None] * X)
+        loose = R[:, k] @ turned(g.point[:, None] * X) @ b.flat[s]
         b.turn(R, e, between(T, loose, g.free) @ back(R[:, e]))
         if f"toes_{s}" in c:  # they stay on the floor when the heel comes up
             air = np.maximum(ramp(g.at[:, 1] / (0.09 * self.size)), g.free)  # lower than that they are still bent up
-            flat = M @ turned(np.minimum(g.pitch, 0)[:, None] * X)
+            flat = M @ turned(np.minimum(g.pitch, 0)[:, None] * X) @ b.flat[s]
             b.turn(R, c[f"toes_{s}"], between(flat, R[:, e], air) @ back(R[:, c[f"toes_{s}"]]))
 
     # ---- arms ----
@@ -440,7 +440,7 @@ class Puppet:
             g = self.legs[s]
             v = np.gradient(g.at, axis=0) * self.fps + [drift[0], 0, drift[1]]
             low = (g.at[:, 1] < 0.0015) & (g.free < 0.01) & (np.linalg.norm(v, axis=1) < 0.03)
-            out[s] = np.stack((low & (g.pitch < 0.03), low & (g.pitch > -0.03)), 1)
+            out[s] = np.stack((low & (g.pitch < 0.02), low & (g.pitch > -0.02)), 1)
         return note(out, self.loop)
 
     def misses(self, R, hips, keep):

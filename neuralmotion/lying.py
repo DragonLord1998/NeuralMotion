@@ -39,7 +39,7 @@ def lie(body, fps, seat=None, at=(0.19, 0.52, -0.68), what="sleep", prop=0.06, c
     p.balance = 1 - p.key((0, 0.15, 0), (1.6, end - 1.6, 1), (end - 0.45, 0))
     p.hips[:, 0] = spot[0] * turn
     p.hips[:, 2] = edge * sits + (spot[2] - edge) * turn - body.at("hips")[2] * sits
-    p.hips[:, 1] = -(body.tall - spot[1] - 0.10 * k) * sits
+    p.hips[:, 1] = -(body.stands - spot[1] - 0.10 * k) * sits
     p.face = -FLAT * turn
     dip = p.key((0, 0.1, 0), (0.85, 0.95, 1), (1.7, 0)) + p.key((0, end - 1.75, 0), (end - 1.05, end - 0.95, 1), (end - 0.4, 0))
     p.pelvis[:, 0] = 0.52 * dip - (FLAT - 0.35 * prop) * down
@@ -66,7 +66,7 @@ def lie(body, fps, seat=None, at=(0.19, 0.52, -0.68), what="sleep", prop=0.06, c
             (b + 1.6, b + 2.2, up),
             (b + 3.2 - late, raised),
         )
-        ankle = body.at(f"foot_{s}")[1]  # the feet are over the edge before the body turns
+        ankle = body.ankle(s)  # the feet are over the edge before the body turns
         p.legs[s].least = p.key((0, 1.75 + late, ankle), (2.55 + late, b + 2.7 - late, spot[1] + 0.055 * k), (b + 3.5 - late, ankle))
         p.legs[s].point = p.key((0, 0.15), (2.0, 0.25), (4.6, b, 0.55), (b + 2.6, 0.15))
         p.legs[s].knee[:] = [0.22, 0, 1]
@@ -189,7 +189,7 @@ def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, sta
     a, b, k, end = coming, coming + stays, p.size, p.seconds
     p.parts = {"in": [0, a], "loop": [a, b], "out": [b, end]}
     down = p.key((0, 0.70, 0), (2.65, end - 2.55, 1), (end - 0.65, 0))
-    p.hips[:, 1] = -(body.tall - spot[1] - 0.10 * k) * down
+    p.hips[:, 1] = -(body.stands - spot[1] - 0.10 * k) * down
     p.hips[:, 2] = (spot[2] - body.at("hips")[2]) * down
     late = np.clip((down - 0.45) / 0.55 if bath else (down - 0.35) / 0.65, 0, 1)
     p.balance = 1 - ramp(late)
@@ -202,7 +202,7 @@ def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, sta
     p.alive(0.3, max(1, round(stays / 4)))
     for s in SIDES:
         g, arm = p.legs[s], p.arms[s]
-        ankle = body.at("foot_l")[1]
+        ankle = body.ankle("l")
         step(p, s, 0.28 if s == "l" else 0.66, 0.34 * k, 0.45 * k)
         step(p, s, end - 1.12 if s == "l" else end - 0.74, -0.34 * k, 0.45 * k)
         g.pitch = g.pitch + 0.35 * mid

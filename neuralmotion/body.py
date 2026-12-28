@@ -1,11 +1,12 @@
 """A character as the repairs need it: all pictures of a movement at once, the soles of its feet, and parts of its skin."""
 
 import numpy as np
+from nce.rig import LEGS, Rig
 from scipy.interpolate import RegularGridInterpolator
 from scipy.sparse import csr_matrix
 from scipy.spatial import ConvexHull
 
-from .turns import back, matrices, quats, unit
+from .turns import back, matrices, quats, turned, unit
 
 SIDES = ("l", "r")
 ARM, LEG = ("upper_arm", "forearm", "hand"), ("thigh", "shin", "foot")
@@ -23,7 +24,15 @@ class Body:
         for j in range(len(c.parent) - 1, -1, -1):
             if c.parent[j] >= 0:
                 self.below[c.parent[j]] += self.below[j]
+        self.flat = self.level()
         self.feet = {s: self.sole(s) for s in SIDES}
+        # how high the hips are when the soles are flat on the floor, for legs that are straight
+        self.stands = self.tall - max(0.0, np.mean([self.at(f"foot_{s}")[1] - self.ankle(s) for s in SIDES]))
+
+    @property
+    def shoulder(self):
+        """how high the shoulders are when somebody stands"""
+        return float(self.at("upper_arm_l")[1]) - self.tall + self.stands
 
     def at(self, role):
         return self.joints[self.roles[role]]
@@ -144,26 +153,51 @@ class Body:
         return k
 
     # ---- feet ----
+    def level(self):
+        """{side: the turn of a foot whose sole is flat on the floor}. Some files have feet that point down, as in shoes with heels. The engine
+        lets a character stand like that too, so it is asked"""
+        if not len(self.on("foot_l", "toes_l")):
+            return {s: np.eye(3) for s in SIDES}
+        rig = Rig(self.c)
+        return {s: turned(np.array([rig.slope(leg), 0.0, 0.0])) for s, leg in zip(SIDES, LEGS)}
+
+    def home(self, s):
+        """where on the floor the ball of the foot is when somebody just stands there"""
+        return (self.at(f"foot_{s}") + self.flat[s] @ self.feet[s]["ball"]) * [1, 0, 1]
+
+    def ankle(self, s):
+        """how high the ankle is when the foot stands flat on the floor"""
+        return -float((self.flat[s] @ self.feet[s]["ball"])[1])
+
+    def rest(self, j):
+        """the turn of a bone from which its range is counted: nothing, but for a foot, which is flat then"""
+        return next((self.flat[s] for s in SIDES if j in (self.roles[f"foot_{s}"], self.roles.get(f"toes_{s}"))), np.eye(3))
+
     def sole(self, s):
         """what of a foot touches the floor: its heel, the ball and the tip of the toes, from the ankle, in the common pose"""
         c, foot = self.c, self.roles[f"foot_{s}"]
-        ankle = self.joints[foot]
+        ankle, flat = self.joints[foot], self.flat[s]
         i = self.on(f"foot_{s}", f"toes_{s}")
-        i = i[c.points[i, 1] < 0.35 * max(ankle[1], 0.03)] if len(i) else i
+        level = ankle + (c.points - ankle) @ flat.T  # as if the foot were flat
+        floor = level[i, 1].min() if len(i) and flat[1, 2] else 0.0
+        i = i[level[i, 1] - floor < 0.35 * max(ankle[1] - floor, 0.03)] if len(i) else i
         if len(i) < 3:  # no skin there: a foot of a usual shape
             size = 0.15 * self.tall
             x = ankle + np.array([[0, 0, -0.3], [0, 0, 0.6], [0, 0, 1.0]]) * size
             x[:, 1] = 0
         else:
-            x = c.points[i]
-        ball = self.joints[self.roles[f"toes_{s}"]] if f"toes_{s}" in self.roles else None
+            x = level[i]
+        ball = ankle + flat @ (self.joints[self.roles[f"toes_{s}"]] - ankle) if f"toes_{s}" in self.roles else None
         z = ball[2] if ball is not None else x[:, 2].min() + 0.68 * np.ptp(x[:, 2])
         middle = np.median(x[:, 0])
-        points = dict(heel=[middle, 0, x[:, 2].min()], ball=[middle, 0, z], tip=[middle, 0, x[:, 2].max()])
-        out = {k: np.array(p) - ankle for k, p in points.items()}
+        points = dict(heel=[middle, floor, x[:, 2].min()], ball=[middle, floor, z], tip=[middle, floor, x[:, 2].max()])
+        out = {k: (np.array(p) - ankle) @ flat for k, p in points.items()}  # turned back to the common pose
         if len(i) >= 3:  # however the foot is turned, its lowest point is a corner of the hull of foot or toes
             near = [self.corners(self.on(k)) for k in (f"foot_{s}", f"toes_{s}") if k in self.roles]
             self.part(f"sole_{s}", np.unique(np.concatenate([i[:1], *near])), 500)
+            along, low = (x[:, 2] - x[:, 2].min()) / max(np.ptp(x[:, 2]), 1e-6), x[:, 1] - floor < 0.02
+            for name, some in (("heel", along < 0.3), ("ball", (along > 0.5) & (along < 0.85))):
+                self.part(f"{name}_{s}", i[some & low], 100)
         return out
 
     def corners(self, i):
@@ -187,6 +221,12 @@ class Body:
         if f"sole_{s}" in self.parts:
             return self.lowest(f"sole_{s}", R, P)
         return np.min([x[:, 1] for x in self.foot(s, R, P)], 0)
+
+    def heights(self, s, R, P):
+        """how high the lowest skin of the heel and of the ball is, n x 2"""
+        return np.stack(
+            [self.lowest(f"{k}_{s}", R, P) if len(self.parts.get(f"{k}_{s}", ((),))[0]) else np.zeros(len(R)) for k in ("heel", "ball")], 1
+        )
 
     # ---- hands ----
     def palm(self, s):

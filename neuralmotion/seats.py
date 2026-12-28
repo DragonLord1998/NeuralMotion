@@ -71,7 +71,7 @@ def sit(body, fps, seat=None, touch=None, at=CHAIR, what="rest", lean=0.0, comin
         spot[0] * down,
         spot[2] * p.key((0, 0.1 + wait, 0), (a - 0.95, b + 0.45, 1), (p.seconds - 0.4 - wait, 0)) - body.at("hips")[2] * down,
     )
-    p.hips[:, 1] = -(body.tall - spot[1] - 0.10 * k) * down
+    p.hips[:, 1] = -(body.stands - spot[1] - 0.10 * k) * down
     p.balance = 1 - p.key((0, 0.15 + wait, 0), (a - 1.1, b + 0.55, 1), (p.seconds - 0.5 - wait, 0))
     p.rests = [("seat", spot[1], rest)]
     # the trunk goes forwards while the weight is on the feet and not yet, or no longer, on the seat
@@ -185,7 +185,7 @@ def _(p, w, spot, touch):
     for s in SIDES:
         pull = 0.03 * np.sin(2 * np.pi * (7 * turn_of(p) + (0.5 if s == "r" else 0))) * bent
         a, foot = p.arms[s], p.body.at(f"foot_{s}")
-        a.goal[:] = np.stack((foot[0] + WAY[s] * 0.075 * p.size + 0 * bent, 0.16 * p.size + pull, 0.06 * p.size + 0 * bent), 1)
+        a.goal[:] = np.stack((foot[0] + WAY[s] * 0.075 * p.size + 0 * bent, 0.17 * p.size + pull, 0.065 * p.size + 0 * bent), 1)
         a.goal[:, 0] += WAY[s] * 0.8 * first * (1 - first)  # round the knee, not through it
         a.on, a.lap = first, a.lap * (1 - first)
         a.elbow = np.array([1.0, 0.1, 0.0]) * first[:, None]
@@ -386,7 +386,7 @@ def _(p, w, spot, touch):
 def _(p, w, spot, touch):
     beat = np.sin(2 * np.pi * 8 * turn_of(p))
     hold(p, "l", spot + np.array([0.30, 0.40, 0.24]) * p.size, [-0.6, 0.6, 0.2], [0.5, 0.2, 0.85], w, 0.55 + 0.05 * p.wave(4))
-    at = spot + np.stack((-0.05 + 0.01 * beat, 0.28 + 0.045 * beat, 0.25 + 0 * beat), 1) * p.size
+    at = spot + np.stack((-0.05 + 0.01 * beat, 0.28 + 0.045 * beat, 0.26 + 0 * beat), 1) * p.size
     hold(p, "r", at, [0.85, -0.25, 0.2], [0.1, 0.2, 1], w, 0.45)
     p.arms["r"].elbow = np.array([0.8, -0.5, 0.0]) * w[:, None]
     p.head[:, 0] += w * (0.12 + 0.03 * np.sin(2 * np.pi * 4 * turn_of(p)))

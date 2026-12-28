@@ -299,7 +299,7 @@ def circles(p, times, x, y=0.0, z=0.0):
 def wipe(body, fps, touch, x=0.17, y=0.0, z=0.08, times=3, stays=4.0, upright=False, grip=0.2, tool=False):
     """a hand goes round on a surface. x, y, z: how far, in metres"""
     touch = np.asarray(touch, float)
-    down = float(np.clip(0.80 * body.tall / 0.88 - touch[1], 0, 0.6))
+    down = float(np.clip(0.80 * body.stands / 0.88 - touch[1], 0, 0.6))
     p, w = lasting(body, fps, stays, 1.4 + 0.8 * down, 1.2 + 0.8 * down)
     s, c = "l" if touch[0] > 0.12 else "r", cycle(p, times)
     slow = np.sin(cycle(p, 1))

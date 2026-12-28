@@ -37,6 +37,8 @@ engine.play(m)                                # NeuralCharacterEngine
 
 `examples/first_steps.py` shows more of it.
 
+**Where it stands (28 December 2026):** works, online: 120 ready movements, and movements made to measure for a body and a place. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+
 ## What works
 
 - [ ] Generate a movement from a sentence. `neuralmotion/generate.py` calls NVIDIA ARDY, which you install yourself. It is written but has **not been run from start to end** yet: see [docs/generate.md](docs/generate.md). Movements that ARDY had made elsewhere are read and repaired

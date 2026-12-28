@@ -73,7 +73,7 @@ A movement made anew need not come out well: a drawer can stand so close that th
 
 ## From a web page, while it runs
 
-Everything here is also at `https://dragonlord1998.github.io/NeuralMotion/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: `fetch('https://dragonlord1998.github.io/NeuralMotion/motions/walk.motion.json')`. `browser.json` says what there is to load. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
+Everything here is also at `https://dragonlord1998.github.io/NeuralMotion/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: `fetch('https://dragonlord1998.github.io/NeuralMotion/motions/walk.motion.json')`. `browser.json` says what there is to load. Under `python` it names only the three files that find and load movements; they need NumPy and `nce`. The files that make and measure movements stand under `making` and need the whole of SciPy. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
 
 ### Movements to measure, for a whole home
 

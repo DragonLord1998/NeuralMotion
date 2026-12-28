@@ -6,6 +6,7 @@ python tests/test_motion.py loop      only those with this word in their name"""
 import importlib
 import json
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -512,15 +513,49 @@ def test_speed():
 
 
 def test_list_for_the_browser():
-    """browser.json names what a page can load from here while it runs: every module of Python, and nothing that is not there"""
+    """browser.json names what a page can load from here while it runs: every file of Python once, and nothing that is not there"""
     root = Path(__file__).resolve().parents[1]
     d = json.loads((root / "browser.json").read_text(encoding="utf-8"))
     for name, p in d["python"].items():
-        there = {f.name for f in (root / p["at"]).glob("*.py")} - {"__main__.py"}
-        assert there == set(p["files"]), f"{name}: {there ^ set(p['files'])}"
+        listed = [f"{p['at']}/{f}" for f in p["files"]] + d["files"]["making"]
+        there = {f"{p['at']}/{f.name}" for f in (root / p["at"]).glob("*.py")} - {f"{p['at']}/__main__.py"}
+        assert there == set(listed) and len(there) == len(listed), f"{name}: {there ^ set(listed)}"
     for f in (*d.get("modules", {}).values(), *(f for v in d.get("files", {}).values() for f in v)):
         assert (root / f).is_file(), f
     assert {f.name for f in (root / "motions").glob("*.motion.json")} == {Path(f).name for f in d["files"]["motions"]}
+
+
+PAGE = """
+import sys
+from pathlib import Path
+sys.modules["scipy.ndimage"] = None  # now importing it fails, as there
+sys.path.insert(0, sys.argv[1])
+import json
+import neuralmotion
+from nce import Motion
+from neuralmotion import wishes
+folder = Path(sys.argv[2])
+assert Path(neuralmotion.__file__).is_relative_to(sys.argv[1])
+index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+fetch = lambda path: Motion.load(folder / Path(path).name)
+motion = wishes.load({"clip": "sofa_sit", "seat": [0, 0.42, -0.45], "head": "right"}, index, "sam", fetch)
+assert motion.about["seat"][1] > 0.3 and len(wishes.choices(index, [dict(clip="sofa_sit", thing="sofa", do="sit")])) > 20
+more = sorted(m for m in sys.modules if m.startswith("neuralmotion."))
+assert more == ["neuralmotion.library", "neuralmotion.wishes"], more
+print(len(motion.turns), "pictures loaded with", ", ".join(more))
+"""
+
+
+def test_as_in_a_page():
+    """with the few files that a page loads, and without scipy.ndimage, a wish still finds its movement"""
+    root, page = Path(__file__).resolve().parents[1], FOLDER / "page"
+    for name, p in json.loads((root / "browser.json").read_text(encoding="utf-8"))["python"].items():
+        (page / name).mkdir(parents=True)
+        for f in p["files"]:
+            (page / name / f).write_bytes((root / p["at"] / f).read_bytes())
+    says = subprocess.run([sys.executable, "-c", PAGE, str(page), str(root / "motions")], capture_output=True, text=True)
+    print("      " + says.stdout.strip())
+    assert says.returncode == 0, says.stderr
 
 
 def test_index():

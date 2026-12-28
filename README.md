@@ -75,6 +75,17 @@ A movement made anew need not come out well: a drawer can stand so close that th
 
 Everything here is also at `https://dragonlord1998.github.io/NeuralMotion/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: `fetch('https://dragonlord1998.github.io/NeuralMotion/motions/walk.motion.json')`. `browser.json` says what there is to load. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
 
+### Movements to measure, for a whole home
+
+```bash
+python -m neuralmotion home alex.glb ../NeuralHome/home/flat.json moves/alex
+python -m neuralmotion index --made moves
+```
+
+The first line makes every movement that the things of a [NeuralHome](https://github.com/DragonLord1998/NeuralHome) plan ask for, for this character and with the hand and the seat where the thing really is. NeuralHome has to be installed or on the `PYTHONPATH`. One takes about a quarter of a minute on an old laptop; finished ones are kept, `--minutes 20` stops in time, and the next run goes on. What `faults` finds too bad is left out if the ready movement is no worse on this body: instead of the movement there is a file with the ending `.why`, with the reason in it, and a page takes the ready one there.
+
+The second line writes `moves/index.json`: the ready movements and what was made for whom. `wishes.py` reads it, with NumPy alone, so also in a page: `load(wish, index, "alex", fetch, later)` gives the movement for a wish of NeuralHome, the right way round (`later` while `fetch` is still at it), and `choices(index, uses)` the list of everything that can be played. `python -m neuralmotion key alex.glb` prints a word that changes as soon as such movements would come out differently, for whoever keeps them.
+
 ## Measured
 
 On a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. `python tests/test_motion.py` prints the first table.

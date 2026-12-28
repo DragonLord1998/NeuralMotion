@@ -121,7 +121,25 @@ def do_list(args):
 def do_index(args):
     from .library import write_index
 
+    if args.made:
+        from .homes import write
+
+        made = write(args.made)["made"]
+        return print(f"wrote {Path(args.made) / 'index.json'}: " + (", ".join(f"{k} {len(v)}" for k, v in made.items()) or "none are made yet"))
     print(f"wrote {write_index()}")
+
+
+def do_home(args):
+    from .homes import run
+
+    say = lambda text: print(text, flush=True)
+    run(args.character, args.homes, args.folder, args.processes, [x for x in args.only.split(",") if x], args.minutes, say)
+
+
+def do_key(args):
+    from .homes import key
+
+    print(key(args.characters))
 
 
 def do_show(args):
@@ -202,7 +220,23 @@ def main(words=None):
     q = add("report", do_report, "say in numbers what is wrong with a movement")
     q.add_argument("files", nargs="+")
     add("list", do_list, "the ready movements")
-    add("index", do_index, "write motions/index.json anew, the list of the ready movements for a page; needed after every change of motions/")
+    q = add(
+        "index",
+        do_index,
+        "write motions/index.json anew, the list of the ready movements for a page; needed after every change of motions/",
+    )
+    q.add_argument("--made", metavar="FOLDER", help="instead: index.json of a folder with movements made by `home`, a folder for each character")
+    q = every.add_parser("home", help="make every movement that a home of NeuralHome asks for, to measure for a character")
+    q.set_defaults(do=do_home)
+    q.add_argument("character", help="a .glb or .vrm file, alex, or sam")
+    q.add_argument("homes", nargs="+", metavar="home", help="a plan of NeuralHome, such as home/flat.json")
+    q.add_argument("folder")
+    q.add_argument("--processes", type=int, default=1)
+    q.add_argument("--only", default="", help="only the movements of these things, with commas between them")
+    q.add_argument("--minutes", type=float, default=0, help="stop after this time, whatever is still missing")
+    q = every.add_parser("key", help="a word that changes as soon as `home` would make other movements")
+    q.set_defaults(do=do_key)
+    q.add_argument("characters", nargs="+")
     args = p.parse_args(words)
     try:
         args.do(args)

@@ -27,8 +27,9 @@ QUICK = 12.0  # g, for walking and jumping, where feet strike the floor
 
 
 def faults(motion, character, wish=None, **limits):
-    """what is wrong with this movement on this body. wish: {"seat": (x, y, z), "touch": (x, y, z)}, where they really are, for a movement that
-    was made for other places: a person can stand elsewhere, but the height stays. limits: others than LIMITS, by their names"""
+    """what is wrong with this movement on this body. wish: {"seat": (x, y, z), "touch": (x, y, z), "up": y}, where they really are, and how
+    high the floor on which it ends, for a movement that was made for other places: a person can stand elsewhere, but the heights stay.
+    limits: others than LIMITS, by their names"""
     from .apart import depth
     from .clean import jolts, sliding, under_floor
     from .limits import over
@@ -51,7 +52,7 @@ def faults(motion, character, wish=None, **limits):
         arm=max(deep.values()),
         leg=legs,
         foot=sliding(motion, body)["worst"] / 1000,
-        floor=under_floor(body, R, P),
+        floor=max(under_floor(body, R, P), abs(wish["up"] - about["ends"][1]) if wish and "up" in wish and "ends" in about else 0),
         joint=max(over(motion, body).values(), default=0.0),
         jolt=max(jolts(motion, body).values()),
     )

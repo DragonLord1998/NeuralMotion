@@ -5,6 +5,7 @@ from nce import Motion
 from nce.motion import toward
 
 from .turns import back, matrices, quats, ramp, resample, soft, steady, turned, vectors, yaw
+from .wishes import mirrored
 
 SOFT = 9.0  # how fast what is left of the last movement fades: gone after about half a second
 
@@ -32,24 +33,7 @@ def cut(motion, start=0.0, end=None):
 
 def mirror(motion):
     """left and right changed over"""
-    other = lambda r: r[:-1] + {"l": "r", "r": "l"}[r[-1]] if r[-2:] in ("_l", "_r") else r
-    about = dict(motion.about)
-    if "feet" in about:
-        about["feet"] = {{"l": "r", "r": "l"}[s]: v for s, v in about["feet"].items()}
-    if "touch" in about:
-        flip = lambda t: {k: [-t[k][0], *t[k][1:]] for k in ("at", "palm") if k in t}
-        about["touch"] = [dict(t, hand={"l": "r", "r": "l"}[t["hand"]], **flip(t)) for t in about["touch"]]
-    if "travel" in about:
-        about["travel"] = [-about["travel"][0], about["travel"][1]]
-    if "seat" in about:
-        about["seat"] = [-about["seat"][0], *about["seat"][1:]]
-    if "lie" in about:
-        about["lie"] = {"left": "right", "right": "left"}[about["lie"]]
-    if "misses" in about:
-        about["misses"] = {other(k): v for k, v in about["misses"].items()}
-    m = again(motion, motion.turns * [1, -1, -1, 1], motion.hips * [-1, 1, 1], about=about)
-    m.bones = [other(r) for r in motion.bones]
-    return m
+    return mirrored(motion)
 
 
 def speed(motion, times):

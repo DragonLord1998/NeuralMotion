@@ -9,6 +9,7 @@ import struct
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 import numpy as np
@@ -16,10 +17,11 @@ from nce import Motion
 from scipy.spatial.transform import Rotation
 
 import neuralmotion as nm
-from neuralmotion import figure
+from neuralmotion import figure, wishes
 from neuralmotion.__main__ import main
 from neuralmotion.body import Body
 from neuralmotion.clean import noted
+from neuralmotion.library import index as library_index
 from neuralmotion.turns import back, matrices, quats, vectors
 
 KEEP = tempfile.TemporaryDirectory(prefix="neuralmotion_")  # goes away at the end
@@ -412,6 +414,67 @@ def test_seat_of_any_height():
         low = float(SAM.skin("seat_", R[k : k + 1], P[k : k + 1])[..., 1].min())
         print(f"      seat {high:.2f} m: the hips end {1000 * (low - high):+.0f} mm from it; {nm.report(m, SAM)}")
         assert abs(low - high) < 0.03
+
+
+# ---- wishes of a home ----
+INDEX = dict(ready=dict(walk={}, bed_sleep={}, tub_step={}, face_wash={}), like=dict(shower_face="face_wash"), made=dict(alex=[], sam=[]))
+
+
+def test_which_file():
+    """what was made to measure comes first, also if it was made for somebody else; a ready movement is turned round where that is needed"""
+    wish, later, files = dict(clip="bed_sleep", seat=[-0.44, 0.52, -0.68], head="right"), object(), {}
+    name = wishes.file_name(wish)
+    assert name == wishes.file_name(dict(reversed(wish.items()))) and name == "bed_sleep-c6c52659.motion.json", name
+    index = {**INDEX, "made": dict(alex=[], sam=[name])}
+    ready = "../NeuralMotion/motions/bed_sleep.motion.json"
+    assert [p for p, _ in wishes.places(wish, index, "alex")] == [f"moves/sam/{name}", ready]
+    fetch = lambda path: files.get(path, later)
+    assert wishes.load(wish, index, "alex", fetch, later) is later
+    files[f"moves/sam/{name}"] = None  # it cannot be had, so the ready one does
+    files[ready] = m = nm.get("bed_sleep")
+    turned = wishes.load(wish, index, "alex", fetch, later)
+    assert turned.about["lie"] == "right" and turned.about["seat"][0] == -m.about["seat"][0]
+    files[f"moves/sam/{name}"] = m
+    assert wishes.load(wish, index, "alex", fetch, later) is m
+    assert [p for p, _ in wishes.places(dict(clip="shower_face"), index, "alex")] == ["../NeuralMotion/motions/face_wash.motion.json"]
+    assert wishes.load(dict(clip="fly"), index, "alex", fetch, later) is None
+    there = nm.get("tub_step")
+    back = wishes.right_way(there, dict(clip="tub_step", reverse=True))
+    assert np.allclose(back.turns[0], there.turns[-1]) and np.allclose(back.hips[0], there.hips[-1] * [0, 1, 0])
+    rows = wishes.choices(library_index(), [dict(clip="sofa_sit", thing="sofa", do="sit")])
+    known = {r["name"]: r for r in rows}
+    assert known["sofa_sit"]["thing"] == "sofa" and "chair_sit" not in known and "thing" not in known["walk"]
+
+
+def test_made_for_a_home():
+    """every place of a plan gets its movement, once; index.json says what is there"""
+    homes = importlib.import_module("neuralmotion.homes")
+    was = sys.modules.get("neuralhome")
+    sys.modules["neuralhome"] = types.SimpleNamespace(needs=lambda u: [("main", u)])  # the plan of this test says it in the words of a wish
+    try:
+        uses = [dict(clip="switch_press", touch=[0.4, 1.1, 0.2]), dict(clip="switch_press", touch=[0.4, 1.1, 0.2]), dict(clip="fly")]
+        plan, folder = dict(things=[dict(id="lamp", name="Lamp", uses=uses)]), FOLDER / "moves"
+        todo = homes.jobs(plan, folder / "sam")
+        assert len(todo) == 2 and homes.holes(library_index(), [plan]) == {"fly": "Lamp"}
+        homes.begin(figure.example("sam"))
+        (folder / "sam").mkdir(parents=True)
+        good, homes.faults = homes.faults, lambda *_: dict(arm=(0.07, 0.02))
+        lines = [homes.make(next(j for j in todo if j[0]["clip"] == "switch_press"))]
+        assert not list((folder / "sam").glob("*.json"))  # not good enough: left out,
+        assert len(homes.jobs(plan, folder / "sam")) == 1  # and not tried again; what is left is the clip that nobody has
+        homes.faults = good
+        for p in (folder / "sam").glob("*.why"):
+            p.unlink()
+        lines += [homes.make(j) for j in todo]
+        index = homes.write(folder)
+    finally:
+        sys.modules.pop("neuralhome")
+        if was:
+            sys.modules["neuralhome"] = was
+    print("      " + "; ".join(lines))
+    assert index["made"]["sam"] == [wishes.file_name(uses[0])] and index == json.loads((folder / "index.json").read_text())
+    m = Motion.load(folder / "sam" / index["made"]["sam"][0])
+    assert m.about["touch"][0]["at"] == [0.4, 1.1, 0.2] and len(homes.key([figure.example("sam")])) == 20
 
 
 def test_command_line():

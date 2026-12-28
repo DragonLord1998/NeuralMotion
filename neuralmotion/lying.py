@@ -214,6 +214,8 @@ def floor(body, fps, seat=None, at=(0, 0.0, -0.10), what="rest", coming=4.4, sta
         if bath:
             over, flat[0] = np.array([0.07, -0.05, 0.93]), 0.02
         g.v = flat + (over - flat) * w[:, None]
+        if s == "r" and not bath:  # the lower foot goes round behind the other shin, not through it
+            g.v = g.v + np.outer(4 * w * (1 - w), [0, -0.03, -0.08])
         g.least = spot[1] + (0.095 if bath else 0.075) * k * ramp(np.minimum(w * (6 if bath else 4), 1)) + 1e-3
         g.knee = np.array([0.14, 0, 1.0]) + (np.array([0.58, 0, 0.80]) - [0.14, 0, 1.0]) * w[:, None] * (not bath)
         g.yaw = g.yaw + 0.2 * mid

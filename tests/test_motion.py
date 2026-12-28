@@ -512,7 +512,7 @@ def test_face_stays_free():
 def test_good_enough():
     """before a thing that is close to the chest there is room for the arms, also with a full chest; and what is not good is said, with the reason"""
     alex = Body(figure.load("alex"))
-    # at the last four an arm began so deep in the body that the nearest way out was now to the left, now to the right, and it stayed in
+    # at the four after them an arm began so deep in the body that the nearest way out was now to the left, now to the right, and it stayed in
     for name, touch in (
         ("drawer_open", (-0.12, 0.76, 0.43)),
         ("lamp_touch", (0.0, 1.0, 0.34)),
@@ -520,6 +520,7 @@ def test_good_enough():
         ("hands_wash", None),
         ("door_open", (-0.35, 1.02, 0.60)),
         ("towel_take", (0.02, 1.05, 0.48)),
+        ("floor_sit", None),  # there one foot went through the other shin
     ):
         m = nm.make(name, alex, fps=30, **(dict(touch=touch) if touch else {}))
         found = nm.faults(m, alex)

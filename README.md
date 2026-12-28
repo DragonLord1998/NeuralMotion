@@ -37,7 +37,7 @@ engine.play(m)                                # NeuralCharacterEngine
 
 `examples/first_steps.py` shows more of it.
 
-**Where it stands (28 December 2026):** works, online: 120 ready movements, and movements made to measure for a body and a place. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (28 December 2026):** works, online: 128 ready movements, and movements made to measure for a body and a place. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## What works
 
@@ -75,7 +75,7 @@ found = nm.faults(m, character)    # {} if it can be shown on this body, else fo
 nm.check.words(found)              # "an arm goes 72 mm into the body, at most 20 mm"
 ```
 
-A movement made anew need not come out well: a drawer can stand so close that there is no room for the arms. `faults` says so, with the reason. `faults(ready, character, wish)` measures a ready movement for the same place (`wish`: `seat`, `touch`, as in NeuralHome; one can stand elsewhere, but the height stays), and `check.worst` makes one number of each, so the less bad of the two can be taken. The limits (`check.LIMITS`, others by their names: `faults(m, character, arm=0.01)`): a hand 2 cm beside its place, an arm 2 cm in the body, a leg 2 cm in the other one, the seat 1.5 cm too high or too low, a foot that slides 1 cm in a step, a heel or ball that hangs 8 mm above the floor while it should stand, 1 cm into the floor, a joint 15° beyond its range, a hand or forearm nearer than 10 cm to the face (5 cm for a moment, as on the way up to a shelf), a hand that holds something before the body nearer than 15 cm to the trunk (where `about["before"]` says so), a jolt of 4 g, or of 12 g in movements without a thing or a seat, where feet strike the floor. Hands that belong at the head, to drink or to brush the hair, are named in `about["face"]` and do not count.
+A movement made anew need not come out well: a drawer can stand so close that there is no room for the arms. `faults` says so, with the reason. `faults(ready, character, wish)` measures a ready movement for the same place (`wish`: `seat`, `touch`, as in NeuralHome; one can stand elsewhere, but the height stays), and `check.worst` makes one number of each, so the less bad of the two can be taken. The limits (`check.LIMITS`, others by their names: `faults(m, character, arm=0.01)`): a hand 2 cm beside its place, an arm 2 cm in the body, a leg 2 cm in the other one, the seat 1.5 cm too high or too low, a foot that slides 1 cm in a step, a heel or ball that hangs 8 mm above the floor while it should stand, 1 cm into the floor, a joint 15° beyond its range, a hand or forearm nearer than 10 cm to the face (5 cm for a moment, as on the way up to a shelf), a hand that holds something before the body nearer than 15 cm to the trunk (where `about["before"]` says so), the bone of a hanging upper arm 8 mm under the skin of the trunk (as beside a full chest), a jolt of 4 g, or of 12 g in movements without a thing or a seat, where feet strike the floor. Hands that belong at the head, to drink or to brush the hair, are named in `about["face"]` and do not count.
 
 ## From a web page, while it runs
 

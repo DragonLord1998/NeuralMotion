@@ -11,10 +11,11 @@ import numpy as np
 from scipy.ndimage import maximum_filter1d, minimum_filter1d
 from scipy.spatial import cKDTree
 
+from .apart import DEEP
 from .body import SIDES, Body
 
 # metres, degrees, g
-LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, sole=0.008, floor=0.01, joint=15.0, jolt=4.0, face=0.10, trunk=0.15)
+LIMITS = dict(hand=0.02, arm=0.02, leg=0.02, seat=0.015, foot=0.01, sole=0.008, floor=0.01, joint=15.0, jolt=4.0, face=0.10, trunk=0.15, bone=0.008)
 LEAST = ("face", "trunk")  # here less is worse
 PASSING = 0.5  # of that distance are enough for a moment
 WORDS = dict(
@@ -29,6 +30,7 @@ WORDS = dict(
     jolt="the hardest jolt is {}",
     face="a hand or a forearm is {} from the face",
     trunk="a hand that holds something is {} from the trunk",
+    bone="the bone of an upper arm is {} under the skin of the trunk",
 )
 QUICK = 12.0  # g, for walking and jumping, where feet strike the floor
 
@@ -78,6 +80,7 @@ def faults(motion, character, wish=None, **limits):
     if about.get("before") and "loop" in motion.parts:  # there both hands hold something before the body
         a, b = motion.parts["loop"]
         much["trunk"] = from_the_trunk(body, R[a : b + 1], P[a : b + 1])
+    much["bone"] = bone_in_the_trunk(body, R, P)
     much = {k: round(v, 1 if k in ("joint", "jolt") else 3) for k, v in much.items()}
     return {k: (v, most[k]) for k, v in much.items() if (v < most[k] if k in LEAST else v > most[k])}
 
@@ -101,12 +104,34 @@ def from_the_face(motion, body, R, P):
 
 def from_the_trunk(body, R, P, sides=SIDES):
     """how near the hands come to hips, belly and chest"""
+    for s in SIDES:
+        if f"hand_{s}" not in body.parts:
+            body.part(f"hand_{s}", body.on(f"hand_{s}", below=True), 200)
+    trunk = [cKDTree(x) for x in body.skin(whole_trunk(body), R[::3], P[::3])]
+    return float(min(t.query(x)[0].min() for s in sides for t, x in zip(trunk, body.skin(f"hand_{s}", R[::3], P[::3]))))
+
+
+def bone_in_the_trunk(body, R, P):
+    """how deep the bone of a hanging upper arm is under the skin of the trunk, from its middle to the elbow. The skin of the upper half of an upper
+    arm always touches the trunk, so `arm` leaves it out; beside a full chest it can be far inside there. An arm that is lifted takes the skin of
+    the chest along and is not looked at"""
+    R, P = R[::3], P[::3]
+    skin, looks = body.skin(whole_trunk(body), R, P, True)
+    up, deep = R[:, body.roles["chest"], :, 1], 0.0
+    for s in SIDES:
+        a, b = P[:, body.roles[f"upper_arm_{s}"]], P[:, body.roles[f"forearm_{s}"]]
+        for k in np.flatnonzero(((b - a) * up).sum(1) < -0.4 * np.linalg.norm(b - a, axis=1)):
+            y = a[k] + np.linspace(0.45, 1, 6)[:, None] * (b[k] - a[k])
+            far, j = cKDTree(skin[k]).query(y, k=3)
+            level = ((y[:, None] - skin[k][j]) * looks[k][j]).sum(2).max(1)  # inside only if all three neighbours say so, as in `gap`
+            deep = max(deep, float(np.where((level < 0) & (far[:, 0] < DEEP), np.minimum(-level, far[:, 0]), 0).max()))
+    return deep
+
+
+def whole_trunk(body):
     if "trunk" not in body.parts:
         body.part("trunk", body.on("hips", "spine", "chest"), 2500)
-        for s in SIDES:
-            body.part(f"hand_{s}", body.on(f"hand_{s}", below=True), 200)
-    trunk = [cKDTree(x) for x in body.skin("trunk", R[::3], P[::3])]
-    return float(min(t.query(x)[0].min() for s in sides for t, x in zip(trunk, body.skin(f"hand_{s}", R[::3], P[::3]))))
+    return "trunk"
 
 
 def places(about):

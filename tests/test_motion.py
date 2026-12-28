@@ -636,6 +636,17 @@ def test_no_jolts():
         print(f"      {kind}: feet and shins at most {feet:.1f} g ({a}), other joints {rest:.1f} g ({b})")
 
 
+def test_upper_arm_beside_a_full_chest():
+    """movements made for Sam bring the bone of Alex's upper arm into the side of the chest; what was made for Alex does not"""
+    alex, rows = Body(figure.load("alex")), []
+    for name in ("walk", "squat", "jump", "sofa_sit"):
+        ready, made = nm.get(name), nm.make(name, alex, fps=30)
+        found = [nm.faults(m, body).get("bone", (0.0,))[0] for m, body in ((ready, SAM), (ready, alex), (made, alex))]
+        rows.append(f"{name} {1000 * found[1]:.0f}")
+        assert not found[0] and found[1] > 0.008 and not found[2], (name, found)
+    print(f"      the ready ones on Alex, millimetres of the bone under the skin: {', '.join(rows)}. On Sam, and made for Alex: none")
+
+
 def test_other_bodies():
     """both hands before the chest, on bodies that differ exactly there"""
     others = {"Alex": figure.load("alex"), "tall, heavy": figure.variant(SAM.c, 1.12, 1.04, 0.035), "plain figure": figure.figure()}

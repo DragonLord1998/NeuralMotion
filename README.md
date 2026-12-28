@@ -110,7 +110,7 @@ It judges its own result by the measures of `faults`, on fewer points of the ski
 
 `kept` is a dictionary that may outlive the page. Its keys are made of the version of `fit.py`, the skin and the joints of the character, the ready movement with its notes, and the places in the wish. So the same chair in another home is found again, and a chair that was moved is not. `motions/holds.json` says what a movement does not say by itself: which hand is at a thing, on the lap or at the head, and when. It also holds the measures of Sam, for whom the ready movements were made.
 
-The two plans of NeuralHome ask for 154 different movements that have a ready one. Fitted and then measured with `faults`, all 154 are good for Sam and 151 for Alex. Not good for Alex: `bed_fold` (an arm 24 mm in the body), `bath_lie` (a jolt of 5.3 g), which both say so in `about["misses"]`, and `exercise_lunge` (a sole 9 mm above the floor, 1 mm too much), which does not. Two say that something is wrong though `faults` finds nothing.
+The two plans of NeuralHome ask for 154 different movements that have a ready one. Fitted and then measured with `faults`, all 154 are good for Sam and 151 for Alex. Not good for Alex: `bed_fold` (an arm 24 mm in the body), `bath_lie` (a jolt of 5.3 g) and `exercise_lunge` (a sole 9 mm above the floor, 1 mm too much). All three say so in `about["misses"]`. Two say that something is wrong though `faults` finds nothing.
 
 In Pyodide, on the laptop named below, one movement takes 0.3 to 2.7 s of work and the longest piece is 3.4 ms. Before the first one the body is measured once: 41 ms, the longest piece 4.1 ms.
 

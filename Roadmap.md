@@ -15,16 +15,16 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Hands that hold something before the body keep 15 cm off the trunk, at the height of the belly
 - [x] `faults` sees when the bone of an upper arm goes into the side of a full chest
 - [x] A ready movement fitted to another body, seat or tap while a page runs, in pieces of some milliseconds and with NumPy alone (`fit.py`)
+- [x] Movements for the dining chairs, which have more room now
 
 ## In progress
 
 - [ ] Alex's upper arm goes into the side of the chest in ready movements, which were made for Sam (walking, squatting, sitting down): measured; how far the arms may stand out in the walk is being decided
 - [ ] The studio fits movements while somebody is on the way, instead of taking files made beforehand (the part here is done, the studio does not call it yet)
-- [ ] New movements for the dining chairs, which get more room
+- [ ] All movements to measure for the fuller Alex: made and checked, 151 of 154 are good; online with the new Alex
 
 ## Next
 
-- [ ] All movements to measure for the fuller Alex (made and checked once, to be made again with the new places of the chairs)
 - [ ] Bouncing on the bed by a rule of its own; so far the movement for sitting down on it stands in
 - [ ] Reaching things below 0.5 m with one knee on the floor
 - [ ] Movements from sentences with NVIDIA ARDY tried by somebody else who has it installed

@@ -53,7 +53,7 @@ from .plain import (
 )
 from .wishes import backwards, like_it, mirrored, other
 
-VERSION = 1  # another number makes everything anew that a page has kept
+VERSION = 2  # another number makes everything anew that a page has kept
 EVERY = 3  # what has to be found out is found out on every third picture
 ROOM = 0.016  # metres between an arm and the body
 GIVE, LOOSE = 0.012, 0.05  # what a hand at its place may give way; and one that holds something in the air, a broom
@@ -99,7 +99,7 @@ class Shape:
         main = near[c.main()]
         yield
         on = lambda *names: np.flatnonzero(np.isin(main, [MAIN.index(r) for r in names if r in s.at]))
-        s.sole, s.flat, s.palm, s.arm, floors = {}, {}, {}, {}, []
+        s.sole, s.tread, s.flat, s.palm, s.arm, floors = {}, {}, {}, {}, {}, []
         for k in SIDES:
             ankle, hand = s.at[f"foot_{k}"], s.at[f"hand_{k}"]
             i = on(f"foot_{k}", f"toes_{k}")
@@ -116,7 +116,9 @@ class Shape:
                 heel = z < z.min() + 0.3 * np.ptp(z)
                 y, z, own = y[heel], z[heel], own[heel]
                 s.lifts[k] = float((y * own + (0.8 * y - 0.6 * z) * (1 - own)).min() - y.min()) / 0.6
-            level = level[level[:, 1] - floor < 0.35 * max(ankle[1] - floor, 0.03)]
+            toes = (c.weights[i] * (near[c.bones[i]] == MAIN.index(f"toes_{k}"))).sum(1)
+            low = level[:, 1] - floor < 0.35 * max(ankle[1] - floor, 0.03)
+            level, toes = level[low], toes[low]
             if len(level) > 2:
                 front, heel, middle = level[:, 2].max(), level[:, 2].min(), np.median(level[:, 0])
             else:  # no skin there: a foot of a usual shape
@@ -125,6 +127,10 @@ class Shape:
                 s.at[f"toes_{k}"] = ankle + s.flat[k] @ (s.at[f"toes_{k}"] - ankle)
             ball = s.at[f"toes_{k}"][2] if f"toes_{k}" in s.at else heel + 0.68 * (front - heel)
             s.sole[k] = np.array([[middle, skin, heel], [middle, skin, ball], [middle, skin, front]]) - ankle
+            on_ball = np.flatnonzero(np.abs((level[:, 2] - heel) / (front - heel) - 0.675) < 0.175)
+            j = on_ball[np.argsort(level[on_ball, 1])[:200]]
+            j = j[spread_out(level[j], np.arange(len(j)), 40)] if len(j) else j
+            s.tread[k] = level[j] - ankle, level[j] - s.at.get(f"toes_{k}", ankle), toes[j, None]
             floors.append(floor)
             s.palm[k] = np.array([WAY[k] * 0.075 * s.tall, -0.012, 0])
             if f"middle_1_{k}" in roles:
@@ -914,6 +920,15 @@ class Fit:
         middle = P[:, foot] + R[:, foot] @ ball
         return P[:, foot] + R[:, foot] @ heel, middle, middle + R[:, toes] @ (tip - ball)
 
+    def treads(self, s, R, P):
+        """how high the lowest skin of the ball is. A foot on its toes stands on other skin than the middle of the ball"""
+        foot, toes = self.k[f"foot_{s}"], self.k.get(f"toes_{s}", self.k[f"foot_{s}"])
+        a, b, much = self.new.tread[s]
+        if not len(a):
+            return self.feet_at(s, R, P)[1][:, 1]
+        y = [P[:, j, 1, None] + R[:, j, 1] @ x.T for j, x in ((foot, a), (toes, b))]
+        return (y[0] * (1 - much[:, 0]) + y[1] * much[:, 0]).min(1)
+
     def standing(self, R, P):
         """{side: n x 2}: when heel and ball stand, by the notes of the movement; but a heel that had to come up does not"""
         out = {}
@@ -950,9 +965,12 @@ class Fit:
                 off = ((x[1] - ball) * [1, 0, 1])[on[:, 1]]
                 off = off if fitted else off - np.median(off, 0)
                 out[f"foot_{s}"] = np.sqrt((off * off).sum(1)).max(), MOST["foot"]
-            # a foot on its toes stands on other skin than the middle of the ball, so in the ready movement that is a little higher too
-            was = [np.clip(p[:, 1], 0, 0.015) for p in self.feet_at(s, self.R0, self.P0, self.old)] if fitted else np.zeros((2, self.n))
-            hangs = max(((x[q][:, 1] - was[q])[on[:, q]].max() for q in (0, 1) if on[:, q].any()), default=0.0)
+            # the heel is a little higher in the ready movement too. A tenth of a second at both ends does not count, as in check.py
+            was, long = np.clip(self.feet_at(s, self.R0, self.P0, self.old)[0][:, 1], 0, 0.015) if fitted else 0.0, on.copy()
+            for q in range(1, 1 + round(0.1 * self.m.fps)):
+                long[q:] &= on[:-q]
+                long[:-q] &= on[q:]
+            hangs = max((y[long[:, q]].max() for q, y in ((0, x[0][:, 1] - was), (1, self.treads(s, R, P))) if long[:, q].any()), default=0.0)
             out[f"sole_{s}"] = hangs - max(self.ends, 0), MOST["sole"]
             out[f"floor_{s}"] = -min(p[:, 1].min() for p in x), MOST["floor"]
         for t in self.m.about.get("touch", ()):  # and what the ready movement misses itself counts too: the notes say where the palm has to be

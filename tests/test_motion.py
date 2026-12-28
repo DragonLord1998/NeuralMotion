@@ -841,6 +841,20 @@ def test_fit():
         assert "touch" not in wish or np.allclose(m.about["touch"][0]["at"][1], wish["touch"][1])
 
 
+def test_fit_says_what_is_wrong():
+    """feet on their toes are judged by the skin they stand on: the lunge hangs a little on Alex, and fit says so itself"""
+    from neuralmotion.fit import fit
+
+    alex = Body(figure.load("alex"))
+    m = fit(nm.get("exercise_lunge"), alex.c, {})
+    found, said = nm.faults(m, alex), m.about.get("misses", {})
+    print(f"      {nm.check.words(found) or 'good'}; fit says {said or 'nothing'}")
+    assert ("sole" in found) == any(k.startswith("sole") for k in said)
+    if "sole" in found:
+        assert abs(max(v for k, v in said.items() if k.startswith("sole")) - found["sole"][0]) < 0.002
+    assert not fit(nm.get("exercise_lunge"), SAM.c, {}).about.get("misses")
+
+
 def test_fitter_never_stops_the_world():
     """in small pieces, while somebody is on the way; the second time it is there at once, also in the next page that kept the results"""
     from neuralmotion.fit import Fitter

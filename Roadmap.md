@@ -1,6 +1,6 @@
 # Roadmap of NeuralMotion
 
-**Status on 28 December 2026:** works, online: 128 ready movements, and movements made to measure for a body and a place.
+**Status on 29 December 2026:** works, online: 128 ready movements, and movements made to measure for a body and a place.
 
 This list is brought up to date whenever something of it goes online. "Done" means: tested and online.
 

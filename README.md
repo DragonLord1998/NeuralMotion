@@ -4,7 +4,7 @@ Text in, clean character animation out: generated, repaired, looped and ready to
 
 **[Open the demo](https://dragonlord1998.github.io/NeuralMotion/)**. 47 of the 128 ready movements on Alex and Sam. The two bars show when each foot carries weight, and the floor has a line every metre, so that a sliding foot would be seen at once. It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
 
-[![Alex in the warrior pose; beside it a list of movements and a timeline that shows when each foot carries](docs/demo.webp)](https://dragonlord1998.github.io/NeuralMotion/)
+[![Alex walks, goes over into a dance and from there into the warrior pose, without a jump and with steady feet](docs/demo.gif)](https://dragonlord1998.github.io/NeuralMotion/)
 
 ```bash
 git clone https://github.com/DragonLord1998/NeuralCharacterEngine
@@ -41,7 +41,7 @@ engine.play(m)                                # NeuralCharacterEngine
 
 `examples/first_steps.py` shows more of it.
 
-**Where it stands (28 December 2026):** works, online: 128 ready movements, and movements made to measure for a body and a place. Being worked on: arms that hang loosely and keep clear of the chest. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (29 December 2026):** works, online: 128 ready movements, and movements made to measure for a body and a place. Being worked on: arms that hang loosely and keep clear of the chest. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## Completed
 

@@ -46,6 +46,7 @@ class Arm:
         self.grip = np.full(n, RELAXED)
         self.goal, self.on = np.zeros((n, 3)), np.zeros(n)  # a place in the room for the palm, and how much it counts
         self.near = []  # the same, but on the body itself: (role, place as this bone sees it, how much)
+        self.beside = np.zeros(3)  # and so far from there, as the room sees it: what is held is between the hand and the body
         self.way, self.up, self.held = np.tile(Z, (n, 1)), np.tile(UP, (n, 1)), np.zeros(n)  # where the fingers and the back of the hand point
         self.lap = np.zeros(n)  # rests on the thigh
         self.heavy = 0.0  # 1: hangs straight down however the trunk leans
@@ -337,7 +338,7 @@ class Puppet:
         up, along, held = g.up, g.way, g.held
         for role, off, much in g.near:
             q = c[role]
-            at = P[:, q] + np.einsum("nab,nb->na", R[:, q], np.broadcast_to(np.asarray(off, float), (n, 3)))
+            at = P[:, q] + np.einsum("nab,nb->na", R[:, q], np.broadcast_to(np.asarray(off, float), (n, 3))) + g.beside
             f = (much / np.maximum(np.maximum(on, much), 1e-9))[:, None]
             goal, on = goal * (1 - f) + at * f, np.maximum(on, much)
         if g.lap.any():

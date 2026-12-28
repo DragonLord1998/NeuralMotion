@@ -18,12 +18,12 @@ from nce import Motion
 from scipy.spatial.transform import Rotation
 
 import neuralmotion as nm
-from neuralmotion import figure, wishes
+from neuralmotion import figure, grips, wishes
 from neuralmotion.__main__ import main
 from neuralmotion.body import Body
 from neuralmotion.clean import noted
 from neuralmotion.library import index as library_index
-from neuralmotion.turns import back, matrices, quats, vectors
+from neuralmotion.turns import back, matrices, quats, turned, vectors
 
 KEEP = tempfile.TemporaryDirectory(prefix="neuralmotion_")  # goes away at the end
 FOLDER = Path(KEEP.name)
@@ -329,6 +329,44 @@ def test_hands_stay_at_their_place():
     print(
         f"      {len(worst)} hands of {len({n for _, n, _ in worst})} movements: usually {np.median(middle):.1f} mm off, at worst {sorted(worst)[-5:]}"
     )
+
+
+def in_the_hand(body, R, P, s, place):
+    """where a place of a hand (see grips.py) is in the room, for every picture; without a place: its axes, in columns"""
+    T = R[:, body.roles[f"hand_{s}"]]
+    side = 1 if s == "l" else -1
+    A = np.stack((T[..., 0] * side, -T[..., 1], T[..., 2]), -1)  # fingers, out of the palm, thumb
+    return A if place is None else P[:, body.roles[f"hand_{s}"]] + A @ np.asarray(place, float) * body.c.height / grips.USUAL
+
+
+def test_at_the_lips():
+    """with the grips of NeuralHome it is the rim of the cup that gets to the lips, the apple and the bristles, and not the hand"""
+    words, tip = [], turned(np.radians(35) * np.array([-1.0, 0, 0])).T  # so far a cup tips there
+    for who, body in (("Sam", SAM), ("Alex", Body(figure.load("alex")))):
+        for name in "sofa_drink chair_drink drink eat_apple teeth_brush".split():
+            m = nm.get(name) if body is SAM else nm.make(name, body, fps=30)
+            R, hips = body.open(m)
+            a, b = m.parts["loop"]
+            R, P = R[a:b], body.places(R, hips)[a:b]
+            q, put = body.roles["head"], lambda place: in_the_hand(body, R, P, "r", place)
+            lips = P[:, q] + R[:, q] @ body.mouth()
+            if name == "teeth_brush":
+                looks = ((put(None) @ np.array(grips.BRISTLES[1])) * R[:, q, :, 2]).sum(1)  # -1: straight at the teeth
+                assert looks.max() < -0.85, (who, looks.max())
+                off = np.linalg.norm(put(grips.BRISTLES[0]) - lips, axis=1)
+            elif name == "eat_apple":
+                off = np.linalg.norm(put(grips.APPLE) - lips, axis=1) - 0.036
+            else:  # the cup stays upright, its handle is in the hand, and it is 8 cm wide
+                front = put(None) @ np.array(grips.CUP[1])
+                x = np.stack((front[:, 2], 0 * front[:, 0], -front[:, 0]), 1) / np.hypot(front[:, 0], front[:, 2])[:, None]
+                top = put(grips.CUP[0]) + ([0, 0.040, 0] - 0.060 * x) @ tip
+                rim = [top + 0.040 * np.array([np.sin(u), 0, np.cos(u)]) @ tip for u in np.linspace(0, 2 * np.pi, 72)]
+                off = np.linalg.norm(np.array(rim) - lips, axis=2).min(0)
+            near = 1000 * off.min()
+            there = (1000 * off < near + 15).sum() / m.fps
+            words.append(f"{who}, {name}: {near:.0f} mm, for {there:.1f} s")
+            assert abs(near) < 8 and there > 0.5, (who, name, near, there)
+    print("      " + "; ".join(words))
 
 
 def test_hands_reach_other_places():

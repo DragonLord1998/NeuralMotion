@@ -6,6 +6,7 @@ All of them have three parts: "in" ends when the person sits, "loop" goes round 
 import numpy as np
 
 from .body import SIDES, WAY
+from .grips import drinks
 from .puppet import RELAXED, Puppet
 from .rules import hang, rule
 from .turns import ramp, soft
@@ -208,19 +209,23 @@ def _(p, w, spot, touch):
     rest = np.array(touch, float) + [0, 0.05, 0] if touch is not None else spot + np.array([-0.16, 0.24, 0.34]) * p.size
     lift = once(p, (0, 0), (0.16, 0), (0.36, 1), (0.56, 1), (0.78, 0))
     sip = once(p, (0, 0), (0.34, 0), (0.42, 1), (0.52, 1), (0.60, 0))
-    to_mouth(p, "r", w, lift, rest, [0.45, 0.15, 0.9], [-0.9, 0.3, 0.1], 0.62)
+    to_mouth(p, "r", w, lift, rest, [0.45, 0.15, 0.9], [-0.9, 0.3, 0.1], 0.62, drinks)
     p.head[:, 0] -= w * 0.24 * sip
     p.trunk[:, 0] -= w * 0.05 * sip
 
 
-def to_mouth(p, s, w, lift, rest, way, up, grip=0.6):
-    """a hand that goes from its place to the mouth and back. lift: 0 to 1"""
+def to_mouth(p, s, w, lift, rest, way, up, grip=0.6, thing=None):
+    """a hand that goes from its place to the mouth and back. lift: 0 to 1. thing: what it holds, drinks or bites of grips.py; then not the hand
+    is at the lips, but the rim of the cup or the apple"""
     a, mouth = p.arms[s], p.body.mouth()
     hold(p, s, rest, way, up, w, grip)
-    a.near = [("head", mouth + [WAY[s] * 0.045, -0.035, 0.055], w * lift)]
+    to, back = np.array([-WAY[s] * 0.75, 0.45, -0.15]), np.array([WAY[s] * 0.35, 0.15, 0.9])
+    if thing:
+        a.beside = thing(p.body, s, to, back)
+    a.near = [("head", mouth + (0 if thing else np.array([WAY[s] * 0.045, -0.035, 0.055])), w * lift)]
     f = lift[:, None]
-    a.way = a.way * (1 - f) + np.array([-WAY[s] * 0.75, 0.45, -0.15]) * f
-    a.up = a.up * (1 - f) + np.array([WAY[s] * 0.35, 0.15, 0.9]) * f
+    a.way = a.way * (1 - f) + to * f
+    a.up = a.up * (1 - f) + back * f
     a.elbow = np.array([0.55, -0.75, 0.25]) * (w * lift)[:, None]
 
 

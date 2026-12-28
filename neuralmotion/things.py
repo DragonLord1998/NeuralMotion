@@ -6,6 +6,7 @@ is taken. What is done once has no parts; what lasts as long as one likes has "i
 import numpy as np
 
 from .body import SIDES, WAY
+from .grips import BRISTLES, bites, drinks, held_along, palm_for
 from .puppet import Puppet
 from .rules import beside_hips, hang, rule, stands
 from .seats import hold, once, step, to_mouth, turn_of
@@ -429,7 +430,10 @@ def brush(body, fps, stays=5.0, times=14, x=0.014, what="teeth"):
     a, c = p.arms["r"], cycle(p, times)
     hold(p, "r", (0, 1, 0.3), (0.75, 0.5, -0.2), (-0.4, 0.2, 0.9), w, 0.6)
     if what == "teeth":
-        off = body.mouth() + np.stack((-0.055 + x * np.sin(c) + 0.02 * np.sin(cycle(p, 1)), -0.02 + 0.006 * np.cos(c), 0.045 + 0 * c), 1)
+        # the bristles are at the teeth and look at them, the handle goes out to the right
+        a.way[:], a.up[:] = way, up = held_along("r", *BRISTLES[1:], (0, 0, -1), (-1, -0.25, 0.35))
+        a.beside = palm_for(body, "r", (0, 0, 0), BRISTLES[0], way, up)[0]
+        off = body.mouth() + np.stack((x * np.sin(c) + 0.02 * np.sin(cycle(p, 1)), 0.004 * np.cos(c), -0.006 + 0 * c), 1)
         p.head[:, 0] += 0.08 * w
         a.elbow = np.array([0.8, -0.6, 0.3]) * w[:, None]
     else:  # from the top down the side of the head, and back up a little further out
@@ -451,7 +455,8 @@ def snack(body, fps, stays=6.0, what="drink"):
     p, w = lasting(body, fps, stays)
     drink = what == "drink"
     lift = once(p, (0, 0), (0.14, 0), (0.36, 1), (0.56, 1), (0.80, 0)) if drink else once(p, (0, 0), (0.22, 1), (0.34, 1), (0.60, 0))
-    to_mouth(p, "r", w, lift, np.array([-0.15, 1.05, 0.33]) * [p.size, p.size, p.size], (0.45, 0.15, 0.9), (-0.9, 0.3, 0.1), 0.6)
+    rest = np.array([-0.15, 1.05, 0.33]) * p.size
+    to_mouth(p, "r", w, lift, rest, (0.45, 0.15, 0.9), (-0.9, 0.3, 0.1), 0.6, drinks if drink else bites)
     sip = once(p, (0, 0), (0.32, 0), (0.42, 1), (0.52, 1), (0.62, 0)) if drink else 0 * lift
     p.head[:, 0] += w * ((0.0 if drink else 0.012) * np.sin(cycle(p, 11)) * (1 - lift) - 0.26 * sip)
     return p

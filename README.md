@@ -41,7 +41,7 @@ engine.play(m)                                # NeuralCharacterEngine
 
 `examples/first_steps.py` shows more of it.
 
-**Where it stands (29 December 2026):** works, online: 128 ready movements, and movements made to measure for a body and a place. Being worked on: arms that hang loosely and keep clear of the chest. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (29 December 2026):** works, online: 128 ready movements, and movements made to measure for a body and a place. Being worked on: the studio is to fit movements while somebody is on the way. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## Completed
 
@@ -55,7 +55,6 @@ engine.play(m)                                # NeuralCharacterEngine
 
 In progress:
 
-- [ ] Alex's arms: they are to hang loosely and swing, and keep clear of the chest while walking, squatting and sitting down
 - [ ] The studio fits movements while somebody is on the way (this part is done, the studio does not call it yet)
 
 Next:
@@ -185,7 +184,7 @@ Ready movements made for other bodies (`python tests/bodies.py`), the worst of 1
 - `make` and `read`, the way from a sentence to a file, need somebody with ARDY installed to try them.
 - Lying down: the repair knows the floor, but not a bed or a sofa. Raw movements that end on one still slide and bend too far there. The ready ones know how high the seat is.
 - Where limbs lie against the body (washing, brushing hair, hugging) they go up to 2 cm into the skin in some pictures.
-- The ready movements were made for Sam. Played on Alex as they are, the upper arms go into the side of the chest in some of them, also in `walk` and `squat`, and `faults` says so. `fit` takes them out, but then the arms stand out farther and the walk looks different, so nothing does it by itself for movements without a seat or a thing.
+- The ready movements were made for Sam. Played on Alex as they are, the arms go into the side of the chest in most of them, 5 to 7 cm deep, and `faults` says so. A movement made for Alex (`nm.make(name, alex)`) does not have that. `python -m neuralmotion home` makes them, also those that need nothing of a home, and the demo has its own for Alex in `demo/alex/`. `fit` takes the arms out too, but then they stand out farther.
 - When Alex gets up from lying on the sofa (`sofa_lie`), a heel is 9 mm above the floor for a moment. `faults` says so.
 - Handles and shelves are where an adult of about 1.66 m reaches them. Somebody much shorter leans far forwards instead of taking a step: give `touch=` a nearer place.
 - The repair looks at arms, legs, trunk and floor. It knows nothing of tables, or of clothes that are not part of the skin (`room=` leaves more space).

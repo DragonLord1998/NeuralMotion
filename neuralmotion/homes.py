@@ -1,4 +1,5 @@
 """Movements made to measure for a character and a home: every seat, tap and door of its plan, by the rules of this package. Needs NeuralHome.
+And those that need nothing of a home, such as a squat, if the ready one does not fit this body.
 
     python -m neuralmotion home alex.glb ../NeuralHome/home/flat.json moves/alex
 
@@ -51,6 +52,9 @@ def made(w, to):
     name = clip if clip in rules.MADE else LIKE.get(clip)
     if name not in rules.MADE:
         return f"{clip}: there is no movement like it"
+    if not w and not faults(get(name), body):
+        Path(to).with_suffix(".why").write_text("the ready one is good for this body\n", encoding="utf-8")
+        return f"{Path(to).name}: not needed"
     knows = inspect.signature(rules.MADE[name][0]).parameters
     w = {k: v for k, v in w.items() if k in knows}
     if head == "right" and "seat" in w:  # the rules lie down with the head to the left
@@ -81,11 +85,20 @@ def wishes(plan):
     return [(t, w) for t in plan["things"] for u in t["uses"] for _, w in needs(u)]
 
 
+def missing(todo, folder):
+    """of these wishes by file name, what is still to be made"""
+    return [(w, str(folder / n)) for n, w in todo if not (folder / n).exists() and not (folder / n).with_suffix(".why").exists()]
+
+
 def jobs(plan, folder):
     todo = {file_name(w): w for _, w in wishes(plan)}
     # seats first: there a movement that does not fit is seen most
-    order = sorted(todo.items(), key=lambda i: ("seat" not in i[1], i[0]))
-    return [(w, str(folder / n)) for n, w in order if not (folder / n).exists() and not (folder / n).with_suffix(".why").exists()]
+    return missing(sorted(todo.items(), key=lambda i: ("seat" not in i[1], i[0])), folder)
+
+
+def anywhere(folder):
+    """the same for the movements that need no seat and nothing to touch"""
+    return missing([(file_name(w := dict(clip=name)), w) for name, q in index()["ready"].items() if not q["needs"]], folder)
 
 
 def key(characters):
@@ -126,6 +139,8 @@ def run(character, homes, folder, processes=1, only=(), minutes=0, say=print):
         if only:
             plan["things"] = [t for t in plan["things"] if t["id"] in only]
         todo += [j for j in jobs(plan, folder) if j not in todo]
+    if not only:
+        todo = anywhere(folder) + todo
     say(f"{len(todo)} movements to make")
     end = time.monotonic() + 60 * minutes if minutes else float("inf")
     with mp.get_context("spawn").Pool(processes, begin, (character,)) as pool:

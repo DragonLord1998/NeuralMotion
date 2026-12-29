@@ -17,10 +17,12 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] A ready movement fitted to another body, seat or tap while a page runs, in pieces of some milliseconds and with NumPy alone (`fit.py`)
 - [x] Movements for the dining chairs, which have more room now
 - [x] Movements on a character in a page without Python: `js/play.js`, within 0.2 mm of the engine, with steps as long as the legs of that body make them; and a demo with 47 of them ([demo](https://dragonlord1998.github.io/NeuralMotion/))
+- [x] Squat with the arms coming up ahead for balance, elbows outwards and hands together before the chest; nothing goes into the body, on Alex as on Sam
+- [x] Movements that need no thing (walking, squatting, turning, nodding) are made to measure too, for every body that the ready ones do not fit
+- [x] The demo plays movements made for Alex on Alex, and those made for Sam on Sam
 
 ## In progress
 
-- [ ] Alex's upper arm goes into the side of the chest in ready movements, which were made for Sam (walking, squatting, sitting down). The arms are to hang loosely and swing, elbows a little bent, and in the squat come forward for balance: begun, not good enough yet
 - [ ] The studio fits movements while somebody is on the way, instead of taking files made beforehand (the part here is done, the studio does not call it yet)
 - [ ] All movements to measure for the fuller Alex: made and checked, 151 of 154 are good; online with the new Alex
 

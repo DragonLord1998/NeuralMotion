@@ -18,19 +18,23 @@ const show = await createShow({ name: 'NeuralMotion', what: '128 ready movements
 if (show) start().catch((e) => (console.error(e), show.say('Something is missing', e.message)));
 
 async function start() {
-  const get = async (name) => {
-    const r = await fetch(new URL(`../motions/${name}`, import.meta.url));
+  const get = async (name, folder = '../motions') => {
+    const r = await fetch(new URL(`${folder}/${name}`, import.meta.url));
     if (!r.ok) throw Error(`${name} could not be loaded`);
     return r.json();
   };
-  const { ready } = await get('index.json'),
+  // the ready movements were made for Sam. Where they do not fit Alex there is one made for Alex, see make.py
+  const [{ ready }, own] = await Promise.all([get('index.json'), get('index.json', 'alex')]),
     files = new Map(),
     movement = async (name) => {
-      if (!files.has(name)) files.set(name, readMovement(await get(`${name}.motion.json`)));
-      return files.get(name);
+      const file = [`${name}.motion.json`, whose === 'alex' && own.includes(name) ? 'alex' : undefined],
+        key = file.join();
+      if (!files.has(key)) files.set(key, Object.assign(readMovement(await get(...file)), { mine: !!file[1] }));
+      return files.get(key);
     },
     people = new Map();
   let who = null, // { rig, drawing }
+    whose = 'alex',
     now = null, // { m, t, at: where on the floor, in heights of the hips }
     from = null, // what was shown before, while one goes over into the other
     u = 1,
@@ -44,6 +48,15 @@ async function start() {
     if (!people.has(name)) {
       const { mesh, drawing } = await show.character(name);
       people.set(name, { rig: new Rig(mesh), drawing });
+    }
+    whose = name;
+    if (now) {
+      // the same moment of the same movement, as it is for this body
+      let m;
+      do m = await movement(now.m.name);
+      while (m.name !== now.m.name);
+      if (whose !== name) return;
+      [now, from] = [{ ...now, m }, null];
     }
     who = people.get(name);
     seat();
@@ -64,7 +77,7 @@ async function start() {
   const seat = () => {
     const s = now?.m.about.seat;
     if (!who || !s || s[1] < 0.05) return show.stage.blocks([]);
-    const k = who.rig.tall / MADE,
+    const k = now.m.mine ? 1 : who.rig.tall / MADE,
       [x, y, z] = s.map((v) => v * k),
       [a, b] = now.at.map((v) => v * who.rig.tall),
       [l, r, back, ahead] = now.m.about.lie ? [1.15, 0.95, 0.42, 0.26] : [0.27, 0.27, 0.28, 0.18];

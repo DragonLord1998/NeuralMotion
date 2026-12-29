@@ -637,9 +637,12 @@ def test_no_jolts():
 
 
 def test_upper_arm_beside_a_full_chest():
-    """movements made for Sam bring the bone of Alex's upper arm into the side of the chest; what was made for Alex does not"""
+    """movements made for Sam bring the bone of Alex's upper arm into the side of the chest; what was made for Alex does not, and in the squat,
+    where the elbows point outwards, not even what was made for Sam"""
     alex, rows = Body(figure.load("alex")), []
-    for name in ("walk", "squat", "jump", "sofa_sit"):
+    for m in (nm.get("squat"), nm.make("squat", alex, fps=30)):
+        assert "bone" not in nm.faults(m, alex)
+    for name in ("walk", "jump", "sofa_sit"):
         ready, made = nm.get(name), nm.make(name, alex, fps=30)
         found = [nm.faults(m, body).get("bone", (0.0,))[0] for m, body in ((ready, SAM), (ready, alex), (made, alex))]
         rows.append(f"{name} {1000 * found[1]:.0f}")
@@ -721,6 +724,15 @@ def test_made_for_a_home():
             p.unlink()
         lines += [homes.make(j) for j in todo]
         index = homes.write(folder)
+        # those that need no thing: made only for a body on which the ready one is not good
+        free = {j[0]["clip"]: j for j in homes.anywhere(folder / "sam")}
+        assert "squat" in free and "walk" in free and "sofa_sit" not in free
+        assert homes.make(free["walk"]).endswith("not needed") and "walk" not in {j[0]["clip"] for j in homes.anywhere(folder / "sam")}
+        homes.begin(figure.example("alex"))
+        (folder / "alex").mkdir()
+        walk = next(j for j in homes.anywhere(folder / "alex") if j[0]["clip"] == "walk")
+        lines.append(homes.make(walk))
+        assert not homes.faults(Motion.load(walk[1]), homes.body)
     finally:
         sys.modules.pop("neuralhome")
         if was:

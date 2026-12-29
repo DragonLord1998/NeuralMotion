@@ -379,8 +379,11 @@ def squat(body, fps, seconds=2.8, deep=0.46):
     for s in SIDES:
         g, a = p.legs[s], p.arms[s]
         g.at[:, 0], g.yaw[:], g.knee[:] = WAY[s] * 0.075 * p.size, 0.34, [0.42, 0.0, 1.0]
-        a.v, a.heavy = hang(body, 0.06 + 1.42 * w, 0.24 - 0.14 * w, 0.13 - 0.05 * w), 0.0
-        a.grip = RELAXED * (1 - 0.6 * w)
+        # on the way down the arms come up ahead against the weight behind the feet; the elbows bend outwards, and the hands meet before the chest
+        t, out, long = 0.06 + 2.0 * w, 0.13 - 0.29 * w, 0.985 - 0.06 * w
+        level = np.sqrt(long**2 - out**2)
+        a.v, a.heavy = np.stack((out, -np.cos(t) * level, np.sin(t) * level), -1), 0.0
+        a.elbow, a.grip = np.array([1.0, -0.5, 0.0]) * w[:, None], RELAXED * (1 - 0.6 * w)
     return p
 
 

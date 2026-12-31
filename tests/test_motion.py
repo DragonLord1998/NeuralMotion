@@ -937,6 +937,22 @@ def test_index():
     assert kept["ready"]["sofa_sit"]["needs"] == "seat" and kept["ready"]["lamp_touch"]["needs"] == "touch"
 
 
+def test_captured():
+    """captured/ holds what its index says, and the dance is as good, and as bad, as docs/capture.md says"""
+    folder = Path(__file__).resolve().parents[1] / "captured"
+    said = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+    files = {n: "sam" for n in said["ready"]} | {f"{n}.alex": "alex" for n in said["alex"]}
+    assert {f.name for f in folder.glob("*.motion.json")} == {f"{n}.motion.json" for n in files}
+    for file, who in files.items():
+        m, about = Motion.load(folder / f"{file}.motion.json"), said["ready"][file.removesuffix(".alex")]
+        assert m.about["label"] == about["label"] and m.loop == about["loop"] and round(len(m.hips) / m.fps, 1) == about["seconds"]
+        assert "captured" in m.about["origin"] and "captured/LICENSE.txt" in m.about["licence"]
+        r = nm.report(m, SAM if who == "sam" else Body(figure.load(who)))
+        say(file, r)
+        assert r["slide_mm"] < 1 and r["slide_worst_mm"] < 19 and r["under_floor_mm"] < 4 and r["inside_mm"] < (20 if who == "sam" else 1), r
+        assert r["beyond_joints_deg"] < 15 and r["jolt_g"] < 12, r
+
+
 if __name__ == "__main__":
     for name, run in list(globals().items()):
         if name.startswith("test_") and all(w in name for w in sys.argv[1:]):

@@ -20,6 +20,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Squat with the arms coming up ahead for balance, elbows outwards and hands together before the chest; nothing goes into the body, on Alex as on Sam
 - [x] Movements that need no thing (walking, squatting, turning, nodding) are made to measure too, for every body that the ready ones do not fit
 - [x] The demo plays movements made for Alex on Alex, and those made for Sam on Sam
+- [x] Half a minute of dancing captured from a video with NVIDIA GEM-X, fitted to Alex and Sam ([how](docs/capture.md))
 
 ## In progress
 
@@ -30,6 +31,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 
 - [ ] Bouncing on the bed by a rule of its own; so far the movement for sitting down on it stands in
 - [ ] Reaching things below 0.5 m with one knee on the floor
+- [ ] No foot of the captured dance slides more than 10 mm (now 16 on Alex, 18 on Sam)
 - [ ] Movements from sentences with NVIDIA ARDY tried by somebody else who has it installed
 
 What is known not to work well yet stands in the [README](README.md).

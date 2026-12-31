@@ -11,7 +11,7 @@ Read at the source on 27 December 2026. This is what the texts say and how we re
 | Under Apache 2.0 or CC0? | The licences do not choose for us. CC0 fits better: it gives up our own rights and promises nothing about the rights of others. |
 | Which notices are needed? | None for the movements alone. For software that uses the text encoder: "Built with Meta Llama 3". |
 
-**No movement made by a model is in this repo.** Everything in `motions/` is made by the rules in `neuralmotion/` (`rules.py`, `seats.py`, `lying.py`, `things.py`).
+**No movement made by ARDY is in this repo.** Everything in `motions/` is made by the rules in `neuralmotion/` (`rules.py`, `seats.py`, `lying.py`, `things.py`). One dance, in `captured/`, was seen in a video by another model of NVIDIA, GEM-X: [capture.md](capture.md) says whose that is.
 
 ## The code of ARDY: Apache License 2.0
 
@@ -72,6 +72,7 @@ If generated movements are ever added, they go into a folder of their own with a
 | --- | --- | --- |
 | `neuralmotion/`, `tests/` | ours | Apache License 2.0 |
 | `motions/*.motion.json` | ours, made by the rules in `neuralmotion/` without any model or recording | CC0 1.0 |
+| `captured/*.motion.json` | a real dancer's movement, seen in a video under the Pexels licence with NVIDIA GEM-X; see [capture.md](capture.md) | CC0 1.0 as far as we have any rights in it |
 | Sam, an example character | in [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine), from CC0 data of MakeHuman. The ready movements were made for this body | CC0 1.0 |
 | Alex, an example character | in NeuralCharacterEngine, by DragonLord1998; the head is based on GNM by Google (Apache License 2.0). Only used in tests; nothing of it is in this repo | CC BY 4.0 |
 | numpy, scipy | their authors | BSD 3-Clause, installed by pip, not included |

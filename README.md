@@ -2,7 +2,7 @@
 
 Text in, clean character animation out: generated, repaired, looped and ready to blend.
 
-**[Open the demo](https://dragonlord1998.github.io/NeuralMotion/)**. 47 of the 128 ready movements on Alex and Sam. The two bars show when each foot carries weight, and the floor has a line every metre, so that a sliding foot would be seen at once. It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
+**[Open the demo](https://dragonlord1998.github.io/NeuralMotion/)**. 47 of the 128 ready movements on Alex and Sam, and half a minute of dancing captured from a video (Active, Dance from a video). The two bars show when each foot carries weight, and the floor has a line every metre, so that a sliding foot would be seen at once. It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
 
 [![Alex walks, goes over into a dance and from there into the warrior pose, without a jump and with steady feet](docs/demo.gif)](https://dragonlord1998.github.io/NeuralMotion/)
 
@@ -64,6 +64,12 @@ Next:
 - [ ] Reaching things below 0.5 m with one knee on the floor
 
 The full list, brought up to date with every change: [Roadmap.md](Roadmap.md).
+
+## A dance from a video
+
+`captured/dance_video` is 30 seconds of a real person dancing, taken from a [free video](https://www.pexels.com/video/energetic-man-dancing-7480858/) with NVIDIA GEM-X and fitted to Alex and to Sam. For a video of your own: `python -m neuralmotion.capture`, and [docs/capture.md](docs/capture.md) says how, how good it is and whose it is.
+
+On Alex a standing foot slides 0.7 mm on average. **At one step it still slides 16 mm**, more than the 10 mm asked of every ready movement (Sam: 18 mm), so it is not counted among those. Alex's hands are 3 to 7 cm from where the capture has them, and up to 28 cm where the dancer keeps them close to the body, as Alex is fuller. Fingers and face are not captured.
 
 ## The ready movements
 
@@ -215,6 +221,6 @@ The examples and tests use two characters of [NeuralCharacterEngine](https://git
 
 ## Licence
 
-The movements in `motions/` are under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): use them for anything, no credit needed. They were made by rules; no movement made by a model is in this repo.
+The movements in `motions/` are under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): use them for anything, no credit needed. They were made by rules. The dance in `captured/` was not: it is a real dancer's, seen in a video by a model ([whose it is](docs/capture.md#whose-it-is)).
 
 The code is under the [Apache License 2.0](LICENSE). Models, anatomy and movements made by others keep their own licences, which are named next to the files.

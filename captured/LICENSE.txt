@@ -1,0 +1,10 @@
+Movements of real people, captured from videos. Not made by the rules in ../neuralmotion, and so kept apart from ../motions.
+
+dance_video.motion.json (fitted to Sam), dance_video.alex.motion.json (fitted to Alex)
+  Movement:  seen in the video "Energetic man dancing" by MART PRODUCTION, https://www.pexels.com/video/energetic-man-dancing-7480858/
+             Pexels licence: https://www.pexels.com/license/ (free to use and to change, also commercially; no credit asked for, given here all the same).
+             Neither the video nor a picture of the dancer is in this repo.
+  Seen by:   NVIDIA GEM-X, https://github.com/NVlabs/GEM-X (code Apache 2.0; weights NVIDIA Open Model License, which claims no ownership of what comes out).
+  Repaired:  with NeuralMotion (neuralmotion/capture.py).
+  Terms:     CC0 1.0 as far as we have any rights in it. That says nothing about rights of others, such as the dancer's in the dance.
+More: ../docs/capture.md

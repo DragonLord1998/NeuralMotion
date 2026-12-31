@@ -1,0 +1,6 @@
+{
+  "ready": {
+    "dance_video": {"label": "Dance from a video", "needs": null, "loop": false, "seconds": 30.0}
+  },
+  "alex": ["dance_video"]
+}

@@ -8,13 +8,13 @@ const MADE = 0.8793, // metres from the floor to the hips of the character the r
   REST = 0.7; // seconds before one that has an end begins again
 const GROUPS = {
   going: ['Moving', 'walk walk_brisk walk_slow jog jump jump_joy wave bow clap shrug nod head_shake pose_hip idle_calm idle_look idle_weight'],
-  sport: ['Active', 'dance_groove dance_easy jumping_jack exercise_jog exercise_lunge squat yoga_tree yoga_warrior stretch stretch_down breathe'],
+  sport: ['Active', 'dance_video dance_groove dance_easy jumping_jack exercise_jog exercise_lunge squat yoga_tree yoga_warrior stretch stretch_down breathe'],
   seats: ['Sitting', 'chair_sit sofa_sit sofa_lie sofa_laugh floor_sit floor_calm desk_think edge_sit'],
   home: ['At home', 'drink eat_apple hair_brush teeth_brush broom_sweep mop_floor vacuum_clean clothes_fold jacket_on carry fan_self mirror_look'],
 };
 const FIRST = 'dance_groove';
 
-const show = await createShow({ name: 'NeuralMotion', what: '128 ready movements' });
+const show = await createShow({ name: 'NeuralMotion', what: '128 ready movements, and a dance captured from a video' });
 if (show) start().catch((e) => (console.error(e), show.say('Something is missing', e.message)));
 
 async function start() {
@@ -24,15 +24,17 @@ async function start() {
     return r.json();
   };
   // the ready movements were made for Sam. Where they do not fit Alex there is one made for Alex, see make.py
-  const [{ ready }, own] = await Promise.all([get('index.json'), get('index.json', 'alex')]),
+  const [{ ready }, own, captured] = await Promise.all([get('index.json'), get('index.json', 'alex'), get('index.json', '../captured')]),
     files = new Map(),
     movement = async (name) => {
-      const file = [`${name}.motion.json`, whose === 'alex' && own.includes(name) ? 'alex' : undefined],
+      const alex = whose === 'alex' && (own.includes(name) || captured.alex.includes(name)),
+        file = captured.ready[name] ? [`${name}${alex ? '.alex' : ''}.motion.json`, '../captured'] : [`${name}.motion.json`, alex ? 'alex' : undefined],
         key = file.join();
-      if (!files.has(key)) files.set(key, Object.assign(readMovement(await get(...file)), { mine: !!file[1] }));
+      if (!files.has(key)) files.set(key, Object.assign(readMovement(await get(...file)), { mine: alex }));
       return files.get(key);
     },
     people = new Map();
+  Object.assign(ready, captured.ready);
   let who = null, // { rig, drawing }
     whose = 'alex',
     now = null, // { m, t, at: where on the floor, in heights of the hips }
